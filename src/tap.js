@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { ENERGY, COLORS } from './shared.js?v=mwzxv7fb';
-import { alignOsu } from './osu.js?v=mwzxv7fb';
+import { ENERGY, COLORS } from './shared.js?v=mx1zp6jc';
+import { alignOsu } from './osu.js?v=mx1zp6jc';
 const ENERGY_TAP = ENERGY.tap;
 
 // TAP style: a flat playfield floats in front of you. Point the right controller at it (the dot is your
@@ -26,6 +26,9 @@ const P = {
 const STEP = { easy: -1, normal: 0, hard: 1, extreme: 2, maniac: 3 };
 const EARLY_MISS = 350;          // tapping a circle this early (but past the hit window) is a miss
 const MAX_BODY = 96, MAX_FP = 160;
+// MOUSE: the right controller slides on a table like a mouse. GAIN: cursor metres per controller metre.
+// Lifting it more than LIFT above the table stops the cursor so you can reposition, like lifting a mouse.
+const GAIN = 7, LIFT = 0.045;
 
 function rng(seedStr) {
   let h = 2166136261 ^ seedStr.length;
@@ -173,6 +176,7 @@ export class TapStyle {
     for (const m of [...this.circles, ...this.sliders, ...this.spinners, ...this.cards]) { m.visible = false; m.userData.used = false; }
     this.swapState = {};
     this.held.clear(); this.botHold = false; this.fp.count = 0;
+    this.ms = null; if (this.pad) this.pad.visible = false;
   }
 
   /* ---------- map ---------- */
@@ -673,9 +677,10 @@ export class TapStyle {
   /** Aiming: each controller's pointing ray. The right one is the cursor (the left with SWITCH HANDS after a
    *  hand-over, or when the right isn't tracked). */
   handFrame(h, dt, live) {
-    if (!live) { this.laser.visible = this.laserL.visible = false; return; }
+    if (!live) { this.laser.visible = this.laserL.visible = false; if (this.pad) this.pad.visible = false; return; }
     const g = this.g;
     if (!g.r.xr.isPresenting) return;
+    if (g.mods.mouse) return this._mouseFrame(h, dt);
     const a = this.aim[h.hand]; a.ok = false;
     const frame = g.r.xr.getFrame(), ref = g.r.xr.getReferenceSpace();
     const sp = h.tracked && h.src && h.src.targetRaySpace, pose = frame && ref && sp && frame.getPose(sp, ref);
@@ -695,6 +700,44 @@ export class TapStyle {
     const use = this.aim[want].ok && g.sabers[want].tracked ? want : this.aim[alt].ok ? alt : want, main = this.aim[use];
     this.aimOk = main.ok; if (main.ok) this.cursor.set(main.x, main.y);
     this.laser.visible = use === 'R' && main.ok; this.laserL.visible = use === 'L' && main.ok;
+  }
+
+  /** MOUSE: the right controller's position on the table moves the cursor (relative, like a mouse). The table
+   *  height is the lowest the controller has been; more than LIFT above it, the cursor holds still. */
+  _mouseFrame(h, dt) {
+    const g = this.g; this.laser.visible = this.laserL.visible = false;
+    if (h.hand !== 'R') return;
+    const frame = g.r.xr.getFrame(), ref = g.r.xr.getReferenceSpace();
+    const sp = h.tracked && h.src && (h.src.gripSpace || h.src.targetRaySpace), pose = frame && ref && sp && frame.getPose(sp, ref);
+    if (!pose) { if (this.ms) this.ms.on = false; this.aimOk = !!this.ms; return; }
+    const t = pose.transform.position, p = { x: t.x, y: t.y, z: t.z };
+    let ms = this.ms;
+    if (!ms) { // first frame of the song: wherever the controller is becomes the middle of the pad
+      ms = this.ms = { tableY: p.y, last: p, on: true, cx: p.x, cz: p.z };
+      this.cursor.set(0, 0);
+      if (!this.pad) this.pad = this._makePad();
+      if (this.pad.parent !== g.rig) g.rig.add(this.pad);
+    }
+    if (p.y < ms.tableY) ms.tableY = p.y;
+    else if (p.y - ms.tableY < 0.02) ms.tableY += (p.y - ms.tableY) * Math.min(1, dt * 0.5); // settle on table noise
+    const on = p.y - ms.tableY < LIFT;
+    if (on && ms.on) {
+      const X = FW + 0.15, Y = FH + 0.15;
+      this.cursor.set(clamp(this.cursor.x + (p.x - ms.last.x) * GAIN, -X, X), clamp(this.cursor.y - (p.z - ms.last.z) * GAIN, -Y, Y));
+    }
+    ms.last = p; ms.on = on; this.aimOk = true;
+    // the pad shows the table spot: bright while the controller is down on it
+    this.pad.visible = true; this.pad.position.set(ms.cx, ms.tableY - 0.015, ms.cz);
+    this.pad.userData.edge.material.opacity = on ? 0.8 : 0.3;
+  }
+  _makePad() {
+    const w = (2 * FW) / GAIN + 0.08, d = (2 * FH) / GAIN + 0.08, pad = new THREE.Group();
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshBasicMaterial({ color: 0x1a1030, transparent: true, opacity: 0.55, depthWrite: false, fog: false }));
+    face.rotation.x = -Math.PI / 2;
+    const eg = new THREE.BufferGeometry().setFromPoints([[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]].map(([a, b]) => new THREE.Vector3(a * w / 2, 0.001, b * d / 2)));
+    const edge = new THREE.Line(eg, new THREE.LineBasicMaterial({ color: 0xffe14d, transparent: true, opacity: 0.8, fog: false }));
+    pad.add(face, edge); pad.userData.edge = edge; pad.visible = false;
+    return pad;
   }
 
   /** Screen: the mouse is the cursor; the sabers rest low out of the way. */
