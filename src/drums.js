@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { ENERGY, COLORS } from './shared.js?v=mx1zp6jc';
-import { sectionAt } from './beatmap.js?v=mx1zp6jc';
+import { ENERGY, COLORS } from './shared.js?v=mx2j6poz';
+import { sectionAt } from './beatmap.js?v=mx2j6poz';
 const E = ENERGY.drums;
 
 // DRUMS style: a drum kit in front of you and a note highway behind it. Notes slide down four coloured

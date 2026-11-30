@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { ENERGY, COLORS } from './shared.js?v=mx1zp6jc';
-import { alignOsu } from './osu.js?v=mx1zp6jc';
+import { ENERGY, COLORS } from './shared.js?v=mx2j6poz';
+import { alignOsu } from './osu.js?v=mx2j6poz';
 const ENERGY_TAP = ENERGY.tap;
 
 // TAP style: a flat playfield floats in front of you. Point the right controller at it (the dot is your

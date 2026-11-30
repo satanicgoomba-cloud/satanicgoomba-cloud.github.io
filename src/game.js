@@ -1,12 +1,12 @@
 import * as THREE from 'three';
-import { generate, sectionAt, SPEED } from './beatmap.js?v=mx1zp6jc';
-import { activeMods, modMultiplier } from './mods.js?v=mx1zp6jc';
-import { RideStyle } from './ride.js?v=mx1zp6jc';
-import { TapStyle } from './tap.js?v=mx1zp6jc';
-import { DrumStyle } from './drums.js?v=mx1zp6jc';
-import { COLORS, SPAWN_DIST, ENERGY } from './shared.js?v=mx1zp6jc';
-import { ShootStyle } from './shoot.js?v=mx1zp6jc';
-import { SaberFx } from './saberfx.js?v=mx1zp6jc';
+import { generate, sectionAt, SPEED } from './beatmap.js?v=mx2j6poz';
+import { activeMods, modMultiplier } from './mods.js?v=mx2j6poz';
+import { RideStyle } from './ride.js?v=mx2j6poz';
+import { TapStyle } from './tap.js?v=mx2j6poz';
+import { DrumStyle } from './drums.js?v=mx2j6poz';
+import { COLORS, SPAWN_DIST, ENERGY } from './shared.js?v=mx2j6poz';
+import { ShootStyle } from './shoot.js?v=mx2j6poz';
+import { SaberFx } from './saberfx.js?v=mx2j6poz';
 
 // Layout (metres). You stand at z = 0 facing -z; cubes ride the track toward you.
 const BEAT_Z = -0.9;         // where a cube is on its beat (the ideal place to slice it)

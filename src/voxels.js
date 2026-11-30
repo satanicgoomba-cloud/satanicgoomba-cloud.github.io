@@ -38,6 +38,8 @@ const TEMPLATES = { 1: buildTemplate(1), 2: buildTemplate(2), 4: buildTemplate(4
 
 const LOOKS = {
   shoot: { body: 0x5c4c8e, visor: { 1: 0xff2244, 2: 0xff8a1f, 4: 0xffe14d }, vest: 0xff8a1f, helmet: 0xffe14d, gun: 0x16141c, emissive: 0x1c0c30 },
+  // a group (enemies due on the same beat in SHOOT/STASIS): orange figures
+  group: { body: 0xff8a1f, visor: { 1: 0xfff4e0, 2: 0xfff4e0, 4: 0xfff4e0 }, vest: 0xb8480c, helmet: 0xffe14d, gun: 0x16141c, emissive: 0x3a1400 },
   still: { body: 0xe8202e, visor: { 1: 0xffffff, 2: 0xffffff, 4: 0xffffff }, vest: 0xff7a3c, helmet: 0xffd24d, gun: 0x2a0508, emissive: 0x4a0010 },
 };
 
@@ -60,9 +62,9 @@ export class VoxelBody {
     this.n = 0; this.t = 0; this.k = 1; this.broken = false; this.loose = 0;
   }
 
-  /** Fresh figure for an enemy with this many hit points, in the SHOOT or STILL look. */
-  build(hp, still) {
-    const tpl = TEMPLATES[hp] || TEMPLATES[1], look = still ? LOOKS.still : LOOKS.shoot;
+  /** Fresh figure for an enemy with this many hit points, in the SHOOT or STILL look (orange for a group). */
+  build(hp, still, group) {
+    const tpl = TEMPLATES[hp] || TEMPLATES[1], look = group ? LOOKS.group : still ? LOOKS.still : LOOKS.shoot;
     this.n = Math.min(MAXV, tpl.length); this.mesh.count = this.n;
     this.mat.emissive.setHex(look.emissive); this.mat.opacity = 1;
     for (let i = 0; i < this.n; i++) {
