@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { COLORS, ENERGY } from './shared.js?v=mx2j6poz';
-import { VoxelBody } from './voxels.js?v=mx2j6poz';
-import { WEAPONS, ORDER, weaponModel, WeaponTable } from './armory.js?v=mx2j6poz';
+import { COLORS, ENERGY } from './shared.js?v=mx71aciv';
+import { VoxelBody } from './voxels.js?v=mx71aciv';
+import { WEAPONS, ORDER, weaponModel, WeaponTable } from './armory.js?v=mx71aciv';
 
 // SHOOT style: a pistol in each hand while the track carries you forward. Enemies step out ahead;
 // shoot each one on its beat (points for timing and for aim), dodge the bullets of the ones you
@@ -31,7 +31,7 @@ const CLIP = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0); // nothing of a cro
 const STILL_MIN = 0.06;      // time speed when you stand completely still
 const CLEAN_BONUS = 1.25;    // kills are worth this much more until you get hit
 const MAG_LIFE = 2.2;          // a dropped magazine lies on the floor this long, fading out over the last second
-const COVER_COL = { box: 0x1a1430, edge: 0x8a5cff, group: { box: 0xc25a10, edge: 0xffb04a, glow: 0x3a1400 } };
+const COVER_COL = { box: 0x1a1430, edge: 0x8a5cff, group: { box: 0xc25a10, edge: 0xffb04a, glow: 0x3a1400 }, half: { box: 0x1d8a3c, edge: 0x7dffa4, glow: 0x0a2e12 } };
 const VISOR = { 1: 0xff2244, 2: 0xff8a1f, 4: 0xffe14d };
 
 function rng(seedStr) {
@@ -208,7 +208,30 @@ export class ShootStyle {
     // enemies due on the same beat (or near enough to be one moment) come in as a group: orange cover and orange figures
     const en = out.filter((n) => n.type === 'enemy'), near = Math.min(80, spb * 0.25);
     for (let i = 0; i < en.length; i++) for (let j = i + 1; j < en.length && en[j].t - en[i].t <= near; j++) en[i].group = en[j].group = true;
+    // enemies due on a half beat (the "and" between two beats): green cover and green figures. This wins over
+    // orange when both apply, since the off-beat timing is the harder thing to read.
+    const beats = this._beatGrid(tempo, en);
+    if (beats.length > 1) {
+      let k = 0;
+      for (const n of en) {
+        while (k < beats.length - 2 && beats[k + 1] <= n.t) k++;
+        const a = beats[k], b = beats[k + 1], f = (n.t - a) / Math.max(1, b - a);
+        if (f > 0.38 && f < 0.62) n.half = true;
+      }
+    }
     return out;
+  }
+
+  /** Beat times covering these enemies: the detected beats when there are enough, else the tempo grid. */
+  _beatGrid(tempo, en) {
+    if (!en.length) return [];
+    const g = this.g, spb = 60000 / tempo.bpm, shift = g.shiftMs || 0, t0 = en[0].t - spb * 2, t1 = en[en.length - 1].t + spb * 2;
+    let beats = g.beats && g.beats.length > 8 ? g.beats.map((b) => b + shift).filter((b) => b >= t0 && b <= t1) : null;
+    if (!beats || beats.length < 8) {
+      const off = (tempo.offsetMs || 0) + shift; beats = [];
+      for (let k = Math.floor((t0 - off) / spb); k <= Math.ceil((t1 - off) / spb); k++) beats.push(off + k * spb);
+    }
+    return beats;
   }
 
   spawn(n) {
@@ -217,8 +240,8 @@ export class ShootStyle {
     const u = m.userData;
     // a group (enemies due on the same beat): orange cover, and orange figures when they pop up. A cue only:
     // one shot still kills them.
-    u.vox.build(n.hp, this.still, !!n.group);
-    const cc = n.group ? COVER_COL.group : COVER_COL;
+    u.vox.build(n.hp, this.still, n.half ? 'half' : n.group ? 'group' : null);
+    const cc = n.half ? COVER_COL.half : n.group ? COVER_COL.group : COVER_COL;
     u.coverMat.color.setHex(cc.box); u.coverMat.emissive.setHex(cc.glow || 0); u.coverEdge.color.setHex(cc.edge);
     m.rotation.set(0, 0, 0); m.visible = true;
     const a = { ...n, mesh: m, hpLeft: n.hp, dead: false, dying: 0, fired: false, risen: 0, covered: !this.still && !n.close, up: 1, coverK: 0 };
@@ -445,7 +468,7 @@ export class ShootStyle {
     n.hpLeft = how && how !== 'shuriken' ? 0 : n.hpLeft - (hit.dmg || 1);
     if (n.hpLeft > 0) { vox.chip(at, dir); g._burst(at, 0xff8a1f, 8, 1); g._pop('armor', at); g.addScore(10); return; }
     n.dead = true; n.dying = 0;
-    if (n.group) g._burst(at, 0xff8a1f, 18, 1.6);
+    if (n.half || n.group) g._burst(at, n.half ? 0x3fe07a : 0xff8a1f, 18, 1.6);
     vox.shatter(at, dir);
     const special = !!how && how !== 'shuriken';
     const dtMs = Math.abs(n.t - pos), win = g.mods.strict ? 180 : 260;
