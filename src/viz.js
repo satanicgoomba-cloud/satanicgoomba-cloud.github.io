@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { sectionAt } from './beatmap.js?v=mxo8i39x';
+import { sectionAt } from './beatmap.js?v=mxoa4y5b';
+import { addLooks, MORE } from './viz-more.js?v=mxoa4y5b';
 
 // SPECTRUM style: no notes, just the song on a big early-2000s media player screen with a set of
 // visualizations. Your own songs (leaks, practice beats) are read straight from the audio (spectrum and
@@ -27,6 +28,7 @@ export const PRESETS = [
   { key: 'goo', name: 'Goo' },
   { key: 'lava', name: 'Lava Lamp' },
   { key: 'ferro', name: 'Ferrofluid' },
+  ...MORE,
   { key: 'auto', name: 'Shuffle' },
 ];
 
@@ -64,7 +66,12 @@ export class VizStyle {
     rx.fillStyle = 'rgba(20,40,90,0.75)'; rx.beginPath(); rx.roundRect(2, 2, 60, 60, 10); rx.fill(); rx.strokeStyle = '#cfe6ff'; rx.lineWidth = 3; rx.stroke();
     rx.strokeRect(14, 24, 24, 24); rx.strokeRect(24, 14, 26, 24);
     this.restore = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.12), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(rc), transparent: true, opacity: 0.55, fog: false, toneMapped: false, depthTest: false }));
-    this.restore.position.set(this.vmW / 2 - 0.09, this.vmH / 2 - 0.09, 0.003); this.restore.renderOrder = 10; this.restore.visible = false; vm.add(this.restore);
+    this.restore.renderOrder = 10; this.restore.visible = false; game.scene.add(this.restore);
+    // fullscreen: the picture wraps all the way around you on the inside of a big sphere (mirrored copies, so no seams)
+    this.domeTex = new THREE.CanvasTexture(this.cv); this.domeTex.colorSpace = THREE.SRGBColorSpace;
+    this.domeTex.wrapS = this.domeTex.wrapT = THREE.MirroredRepeatWrapping; this.domeTex.repeat.set(4, 3.2); this.domeTex.offset.set(0.5, 0.9); // a whole copy centred straight ahead, about 90° x 56°
+    this.dome = new THREE.Mesh(new THREE.SphereGeometry(9, 64, 40), new THREE.MeshBasicMaterial({ map: this.domeTex, side: THREE.BackSide, fog: false, toneMapped: false }));
+    this.dome.visible = false; this.dome.renderOrder = -20; game.scene.add(this.dome);
     this.full = false;
     // pointing at the window in VR: a laser and a dot, one per hand
     this.lasers = {}; this.hover = { L: null, R: null, mouse: null };
@@ -84,7 +91,8 @@ export class VizStyle {
     this.glow.position.z = -0.05; this.root.add(this.glow);
     // audio data
     this.spec = new Float32Array(NB); this.peak = new Float32Array(NB); this.wave = new Float32Array(256);
-    this.fbuf = new Uint8Array(512); this.tbuf = new Uint8Array(1024);
+    this.fbuf = new Uint8Array(512); this.tbuf = new Uint8Array(1024); this.prevV = new Float32Array(512);
+    this.vocal = 0; this.tone = 0.5;
     this.bass = 0; this.mid = 0; this.treble = 0; this.level = 0; this.kick = 0; this.beatN = -1; this.hue = 200; this.t = 0;
     this.rings = []; this.beats = []; this.notes = []; this.bi = 0; this.ni = 0; this.spb = 500; this.lastKey = null; this.energy = 0.6;
     this.winAt = 0;
@@ -128,10 +136,11 @@ export class VizStyle {
   }
   /** What a ray points at: the maximise button, the restore button, the window, or nothing. */
   _hit(ray) {
-    if (!this.root.visible) return { b: null };
+    if (!this.root.visible && !this.full) return { b: null };
     this.root.updateMatrixWorld(true);
     this._ray.ray.copy(ray);
-    const targets = this.full ? [this.restore, this.vm] : [this.wm];
+    if (this.full) this.restore.updateMatrixWorld(true);
+    const targets = this.full ? [this.restore] : [this.wm];
     const hit = this._ray.intersectObjects(targets, false)[0];
     if (!hit) return { b: null };
     if (hit.object === this.restore) return { b: 'restore', point: hit.point };
@@ -143,7 +152,7 @@ export class VizStyle {
   }
 
   /* ---------- plug-in interface (no notes in this style) ---------- */
-  reset() { if (this.full) this.setFull(false); this.root.visible = false; for (const l of Object.values(this.lasers)) l.line.visible = l.dot.visible = false; this.rings.length = 0; this.bi = 0; this.beatN = -1; }
+  reset() { if (this.full) this.setFull(false); this.root.visible = this.dome.visible = this.restore.visible = false; for (const l of Object.values(this.lasers)) l.line.visible = l.dot.visible = false; this.rings.length = 0; this.bi = 0; this.beatN = -1; }
   convert(items, { tempo }) {
     const g = this.g, spb = 60000 / tempo.bpm, shift = g.shiftMs || 0, dur = (g.track && g.track.duration_ms) || 240000;
     this.notes = items.filter((n) => n.type === 'note').map((n) => n.t).sort((a, b) => a - b);
@@ -170,7 +179,7 @@ export class VizStyle {
     if (!r.b) return;
     this.hover[h.hand] = r.b;
     const at = L.line.geometry.attributes.position; at.setXYZ(0, ray.origin.x, ray.origin.y, ray.origin.z); at.setXYZ(1, r.point.x, r.point.y, r.point.z); at.needsUpdate = true;
-    L.dot.position.copy(r.point); L.dot.quaternion.copy(this.root.getWorldQuaternion(this._q)); L.dot.translateZ(0.01);
+    L.dot.position.copy(r.point); L.dot.quaternion.copy((this.full ? this.restore : this.root).getWorldQuaternion(this._q)); L.dot.translateZ(0.01);
     L.dot.material.color.setHex(r.b === 'max' || r.b === 'restore' ? 0xffd23f : 0xffffff);
     L.line.visible = L.dot.visible = true;
   }
@@ -178,8 +187,8 @@ export class VizStyle {
 
   updateFx(dt, pos, live) {
     const g = this.g;
-    this.root.visible = g.mode === 'play';
-    if (!this.root.visible) { if (this.full) this.setFull(false); return; }
+    const on = g.mode === 'play';
+    if (!on) { if (this.full) this.setFull(false); this.root.visible = this.dome.visible = this.restore.visible = false; return; }
     this._layout();
     if (!live) { this._window(pos, true); return; }
     this.t += dt;
@@ -194,36 +203,36 @@ export class VizStyle {
     }
     if (key !== this.lastKey) { this.cx.fillStyle = '#000'; this.cx.fillRect(0, 0, VW, VH); this.lastKey = key; }
     this[`_${key}`](dt);
-    this.vizTex.needsUpdate = true;
+    this.vizTex.needsUpdate = true; if (this.full) this.domeTex.needsUpdate = true;
     this.glow.material.color.setHSL(((this.hue % 360) + 360) % 360 / 360, 0.8, 0.5);
     this.glow.material.opacity = 0.08 + this.level * 0.25 + this.kick * 0.1;
     this._window(pos, false);
   }
 
-  /** Where the player sits: a window in front of you, or (fullscreen) just the picture, filling your view. */
+  /** Where the player sits: a window in front of you, or (fullscreen) the picture all around you. */
   _layout() {
-    const g = this.g, vy = this.vm.position.y;
-    this.wm.visible = !this.full; this.restore.visible = this.full;
-    this.restore.material.opacity = this.hover.L === 'restore' || this.hover.R === 'restore' || this.hover.mouse === 'restore' ? 1 : 0.55;
-    this.root.quaternion.identity();
-    this.restore.scale.setScalar(1); this.restore.position.set(this.vmW / 2 - 0.09, this.vmH / 2 - 0.09, 0.003);
-    if (g.r.xr.isPresenting) {
-      const k = this.full ? 2.1 : 1, z = this.full ? -3.6 : -3.1;
-      this.root.scale.setScalar(k); this.root.position.set(0, g.headY + (this.full ? -vy * k : 0.08), z);
-    } else if (!this.full) {
-      this.root.scale.setScalar(1); this.root.position.set(0, g.headY - 0.1, -2.2); // screen: close enough to fill most of the view
-      if (g.desktop.ray) { const b = this._hit(g.desktop.ray).b; if (b !== this.hover.mouse) { this.hover.mouse = b; this.winAt = 0; } }
-    } else { // screen, fullscreen: cover the whole view, square to the camera
-      const cam = g.camera, d = 1.5, cp = cam.getWorldPosition(this._p), dir = cam.getWorldDirection(new THREE.Vector3());
-      const vh = 2 * d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), vw = vh * cam.aspect, k = Math.max(vw / this.vmW, vh / this.vmH) * 1.01;
-      this.root.scale.setScalar(k); this.root.quaternion.copy(cam.getWorldQuaternion(this._q));
-      // keep the restore button in the visible corner (the picture's own corner may be cropped), about 10 cm across
-      const hx = Math.min(this.vmW / 2, vw / (2 * k)), hy = Math.min(this.vmH / 2, vh / (2 * k));
-      this.restore.scale.setScalar(0.1 / (0.12 * k)); this.restore.position.set(hx - 0.08 / k, hy - 0.08 / k, 0.003);
-      this.root.position.copy(cp).addScaledVector(dir, d).add(new THREE.Vector3(0, -vy * k, 0).applyQuaternion(this.root.quaternion));
-      if (g.desktop.ray) { const b = this._hit(g.desktop.ray).b; if (b !== this.hover.mouse) this.hover.mouse = b; }
+    const g = this.g, cam = g.camera, cp = cam.getWorldPosition(this._p);
+    this.root.visible = !this.full; this.dome.visible = this.restore.visible = this.full;
+    this.restore.material.opacity = this.hover.L === 'restore' || this.hover.R === 'restore' || this.hover.mouse === 'restore' ? 1 : 0.6;
+    if (this.full) {
+      this.dome.position.copy(cp);
+      if (g.r.xr.isPresenting) { // the way back: a button up and to the right, facing you
+        this.restore.scale.setScalar(1.6); this.restore.position.set(0.8, g.headY + 0.5, -1.7); this.restore.lookAt(cp);
+      } else { // screen: in the top-right corner of the view
+        const d = 1.5, dir = cam.getWorldDirection(new THREE.Vector3()), q = cam.getWorldQuaternion(this._q);
+        const vh = 2 * d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), vw = vh * cam.aspect;
+        this.restore.quaternion.copy(q); this.restore.scale.setScalar(0.1 / 0.12);
+        this.restore.position.copy(cp).addScaledVector(dir, d).add(new THREE.Vector3(vw / 2 - 0.08, vh / 2 - 0.08, 0).applyQuaternion(q));
+        if (g.desktop.ray) this.hover.mouse = this._hit(g.desktop.ray).b;
+      }
+      return;
     }
-    this.glow.visible = !this.full;
+    this.root.quaternion.identity(); this.root.scale.setScalar(1);
+    if (g.r.xr.isPresenting) this.root.position.set(0, g.headY + 0.08, -3.1);
+    else {
+      this.root.position.set(0, g.headY - 0.1, -2.2); // screen: close enough to fill most of the view
+      if (g.desktop.ray) { const b = this._hit(g.desktop.ray).b; if (b !== this.hover.mouse) { this.hover.mouse = b; this.winAt = 0; } }
+    }
   }
 
   /* ---------- listening: real audio when we have it, else the beat map ---------- */
@@ -249,6 +258,7 @@ export class VizStyle {
       this.wGain = (this.wGain || 1) + (Math.min(6, 0.7 / Math.max(0.05, mx)) - (this.wGain || 1)) * Math.min(1, dt * 2); // auto-gain so quiet songs still swing
       for (let i = 0; i < 256; i++) this.wave[i] = clamp(this.wave[i] * this.wGain, -1, 1);
       this.kick = Math.max(this.kick * Math.exp(-dt * 7), this.onBeat ? 0.6 + this.spec[1] * 0.4 : 0);
+      this._voiceFromAudio(an, dt);
     } else {
       // Spotify: build a spectrum from the beat, the sections and the note map
       const kick = Math.exp(-ph * 7), h8 = Math.exp(-((ph * 2) % 1) * 10);
@@ -268,11 +278,35 @@ export class VizStyle {
         this.wave[i] = (Math.sin(x * 2 + this.t * 9) * (0.25 + kick * 0.5) + Math.sin(x * 7 + this.t * 23) * note * 0.35 + Math.sin(x * 19 - this.t * 41) * h8 * 0.15 * E) * (0.5 + E * 0.6);
       }
       this.kick = Math.max(this.kick * Math.exp(-dt * 7), this.onBeat ? 0.5 + 0.5 * E : 0);
+      // no audio to listen to: sung parts are guessed from the song's sections, in phrases of about two bars
+      const sung = sec && /verse|chorus|pre|bridge/.test(sec.kind) ? (sec.kind === 'chorus' ? 0.8 : 0.6) : 0.1;
+      const phrase = vnoise(pos / (this.spb * 8)) > 0.38 ? 1 : 0.25, v = sung * phrase * (0.75 + 0.25 * note);
+      this.vocal += (v - this.vocal) * Math.min(1, dt * (v > this.vocal ? 4 : 1.5));
+      this.tone += (vnoise(pos / (this.spb * 2) + 7.3) - this.tone) * Math.min(1, dt * 2);
     }
     let b = 0, m = 0, t = 0;
     for (let i = 0; i < NB; i++) { const v = this.spec[i]; if (i < 8) b += v / 8; else if (i < 36) m += v / 28; else t += v / 28; this.peak[i] = Math.max(v, this.peak[i] - dt * 0.6); }
     this.bass = b; this.mid = m; this.treble = t; this.level = (b + m + t) / 3;
     this.hue += dt * (12 + this.level * 40) + (this.onBeat ? 6 * E : 0);
+  }
+
+  /** Is someone singing, and how high? The voice sits in roughly 250-3500 Hz and is tonal (peaky, not
+   *  noisy like cymbals) and steady (not a sudden hit like drums). A guess from the spectrum: it can't pull the
+   *  voice out of the mix, so busy synths can read as voice too. tone: where that band's energy is centred. */
+  _voiceFromAudio(an, dt) {
+    const n = an.frequencyBinCount, hz = an.context.sampleRate / an.fftSize, lo = Math.max(2, Math.round(250 / hz)), hi = Math.min(n - 1, Math.round(3500 / hz));
+    let sum = 0, logs = 0, flux = 0, cen = 0, cw = 0, tot = 0, lvl = 0;
+    for (let k = 0; k < n; k++) { const lin = Math.pow(10, (this.fbuf[k] / 255 * 70 - 100) / 20); tot += lin; }
+    for (let k = lo; k <= hi; k++) {
+      const m = this.fbuf[k] / 255, lin = Math.pow(10, (m * 70 - 100) / 20) + 1e-6;
+      sum += lin; logs += Math.log(lin); lvl += m; cen += lin * k * hz; cw += lin;
+      const d = m - this.prevV[k]; if (d > 0) flux += d; this.prevV[k] = m;
+    }
+    const cnt = hi - lo + 1, mean = sum / cnt, flat = Math.exp(logs / cnt) / mean, share = sum / (tot + 1e-6), level = lvl / cnt, fl = flux / cnt;
+    const raw = clamp((level - 0.25) * 2.5, 0, 1) * clamp((0.55 - flat) / 0.4, 0, 1) * clamp((share - 0.25) * 2.5, 0, 1) * (1 - clamp(fl * 5, 0, 0.8));
+    this.vocal += (raw - this.vocal) * Math.min(1, dt * (raw > this.vocal ? 6 : 1.8));
+    const tone = clamp(Math.log2(cen / Math.max(1e-6, cw) / 250) / Math.log2(14), 0, 1);
+    this.tone += (tone - this.tone) * Math.min(1, dt * 3);
   }
 
   /* ---------- the visualizations ---------- */
@@ -468,38 +502,6 @@ export class VizStyle {
     c.fillStyle = `rgba(255,140,60,${0.08 + this.kick * 0.15})`; c.fillRect(0, 0, VW, VH); // warm room glow on the beat
   }
 
-  /** Ferrofluid: a glossy black puddle that spikes up to the music, like iron fluid over a magnet. */
-  _ferro() {
-    const c = this.cx, cx = VW / 2, cy = VH / 2 + 6;
-    const bg = c.createRadialGradient(cx, cy, 20, cx, cy, VW * 0.6);
-    bg.addColorStop(0, hsl(this.hue, 60, 22 + this.kick * 12)); bg.addColorStop(1, '#050508');
-    c.fillStyle = bg; c.fillRect(0, 0, VW, VH);
-    const N = 28, R = 34 + this.bass * 18 + this.kick * 8, rot = this.t * 0.15, pts = 360;
-    const hts = Array.from({ length: N }, (_, j) => { const band = Math.floor((j < N / 2 ? j : N - 1 - j) / (N / 2) * 40) + 2; return this.spec[band] * VH * 0.34 * (0.45 + this.energy * 0.6) + this.kick * 6; });
-    const path = () => {
-      c.beginPath();
-      for (let i = 0; i <= pts; i++) {
-        const a = i / pts * Math.PI * 2, u = ((a - rot) / (Math.PI * 2)) * N, j = Math.round(u), dd = Math.abs(u - j);
-        const prof = Math.pow(Math.max(0, 1 - dd * 2.1), 2.4), r = R + hts[((j % N) + N) % N] * prof + Math.sin(a * 3 + this.t) * 2;
-        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.82;
-        i ? c.lineTo(x, y) : c.moveTo(x, y);
-      }
-      c.closePath();
-    };
-    // soft shadow, the black body, a coloured rim and a glossy highlight
-    c.save(); c.translate(0, 8); c.fillStyle = 'rgba(0,0,0,0.5)'; path(); c.fill(); c.restore();
-    const body = c.createRadialGradient(cx - R * 0.35, cy - R * 0.45, 2, cx, cy, R * 1.6);
-    body.addColorStop(0, '#5a5a66'); body.addColorStop(0.18, '#15151c'); body.addColorStop(1, '#000');
-    c.fillStyle = body; path(); c.fill();
-    c.strokeStyle = hsl(this.hue + 180, 100, 65, 0.55); c.lineWidth = 1.5; path(); c.stroke();
-    c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.ellipse(cx - R * 0.35, cy - R * 0.4, R * 0.28, R * 0.12, -0.5, 0, Math.PI * 2); c.fill();
-    for (let j = 0; j < 4; j++) { // little satellite droplets
-      const a = this.t * 0.4 + j * 1.6, d = R + 40 + Math.sin(this.t + j) * 10, r = 3 + this.spec[10 + j * 10] * 5;
-      c.fillStyle = '#08080c'; c.beginPath(); c.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.82, r, 0, Math.PI * 2); c.fill();
-      c.fillStyle = 'rgba(255,255,255,0.4)'; c.beginPath(); c.arc(cx + Math.cos(a) * d - r * 0.3, cy + Math.sin(a) * d * 0.82 - r * 0.35, r * 0.3, 0, Math.PI * 2); c.fill();
-    }
-  }
-
   /* ---------- the player window ---------- */
   _window(pos, paused) {
     const now = performance.now();
@@ -559,6 +561,9 @@ export class VizStyle {
     c.fillText(`Visualization: ${viz}   ·   triggers change it`, sx, y0 + 78);
     c.textAlign = 'right'; c.fillStyle = '#d6ecff'; c.font = 'bold 20px Tahoma, Verdana, sans-serif';
     c.fillText(`${mmss(pos)} / ${mmss(dur)}`, CW - 36, sy + 1);
+    // VOICE light: on while it sounds like someone is singing
+    c.textAlign = 'right'; c.font = 'bold 15px Tahoma, Verdana, sans-serif';
+    c.fillStyle = this.vocal > 0.3 ? `rgba(255,214,90,${0.5 + this.vocal * 0.5})` : '#3a5079'; c.fillText('♪ VOICE', CW - 150, y0 + 72);
     // volume-style level meter
     for (let i = 0; i < 10; i++) {
       const on = this.level * 12 > i;
@@ -568,3 +573,4 @@ export class VizStyle {
     this.winTex.needsUpdate = true;
   }
 }
+addLooks(VizStyle.prototype, VW, VH, NB);

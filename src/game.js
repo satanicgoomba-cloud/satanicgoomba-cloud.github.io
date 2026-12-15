@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { generate, sectionAt, SPEED } from './beatmap.js?v=mxo8i39x';
-import { activeMods, modMultiplier } from './mods.js?v=mxo8i39x';
-import { RideStyle } from './ride.js?v=mxo8i39x';
-import { TapStyle } from './tap.js?v=mxo8i39x';
-import { DrumStyle } from './drums.js?v=mxo8i39x';
-import { VizStyle } from './viz.js?v=mxo8i39x';
-import { COLORS, SPAWN_DIST, ENERGY } from './shared.js?v=mxo8i39x';
-import { ShootStyle } from './shoot.js?v=mxo8i39x';
-import { SaberFx } from './saberfx.js?v=mxo8i39x';
+import { generate, sectionAt, SPEED } from './beatmap.js?v=mxoa4y5b';
+import { activeMods, modMultiplier } from './mods.js?v=mxoa4y5b';
+import { RideStyle } from './ride.js?v=mxoa4y5b';
+import { TapStyle } from './tap.js?v=mxoa4y5b';
+import { DrumStyle } from './drums.js?v=mxoa4y5b';
+import { VizStyle } from './viz.js?v=mxoa4y5b';
+import { COLORS, SPAWN_DIST, ENERGY } from './shared.js?v=mxoa4y5b';
+import { ShootStyle } from './shoot.js?v=mxoa4y5b';
+import { SaberFx } from './saberfx.js?v=mxoa4y5b';
 
 // Layout (metres). You stand at z = 0 facing -z; cubes ride the track toward you.
 const BEAT_Z = -0.9;         // where a cube is on its beat (the ideal place to slice it)
@@ -177,7 +177,7 @@ export class Game {
     s.add(new THREE.HemisphereLight(0x8866ff, 0x110022, 1.3));
     const dl = new THREE.DirectionalLight(0xffffff, 1.4); dl.position.set(1, 3, 2); s.add(dl);
     const grid = new THREE.GridHelper(80, 80, 0x3a1466, 0x1a0833);
-    grid.position.set(0, -0.01, -20); s.add(grid);
+    grid.position.set(0, -0.01, -20); s.add(grid); this.floorGrid = grid;
 
     // The track: a dark runway under the cubes with glowing rails, lane lines and moving light dashes.
     this.trackGroup = new THREE.Group(); s.add(this.trackGroup);
@@ -1053,7 +1053,9 @@ export class Game {
     });
     this.rails.forEach((r) => (r.material.opacity = 0.45 + beat * 0.55));
     this.beatLine.material.opacity = 0.15 + beat * 0.3;
-    this.trackGroup.visible = true;
+    const viz = this.style === 'viz' && this.mode === 'play'; // SPECTRUM: no track; fullscreen hides the rings too
+    this.trackGroup.visible = !viz;
+    const full = viz && this.styles.viz.full; this.rings.forEach((ring) => (ring.visible = !full)); this.floorGrid.visible = !full;
     this.scene.fog.color.lerp(this.targetFog, Math.min(1, dt * 6));
     if (this.style === 'still' && this.mode === 'play') { // frozen time: the world drains to a pale, quiet grey
       const still = Math.max(0, Math.min(1, (1 - this.tscale) / 0.85));
