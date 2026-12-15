@@ -1,4 +1,4 @@
-import { cachedInfo } from './bpm.js?v=mxobq2c9';
+import { cachedInfo } from './bpm.js?v=mxockdu0';
 // Beat maps without audio analysis.
 // Spotify's /audio-features and /audio-analysis are closed to new apps (Nov 2024), and the
 // page can't read Spotify's audio, so a map is: tempo (BPM + phase) + song sections -> seeded

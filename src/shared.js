@@ -22,5 +22,6 @@ export function listenTap(ctx, node) {
   const st = ctx.createGain(); st.channelCount = 2; st.channelCountMode = 'explicit'; st.channelInterpretation = 'speakers'; // mono songs: the same in both ears, so nothing to the sides
   node.connect(an); node.connect(st).connect(split); l.gain.value = 0.5; r.gain.value = -0.5;
   split.connect(l, 0); split.connect(r, 1); l.connect(anS); r.connect(anS);
-  return { an, anS };
+  const anL = mk(), anR = mk(); split.connect(anL, 0); split.connect(anR, 1); // each ear on its own, for L-R Stereo
+  return { an, anS, anL, anR };
 }

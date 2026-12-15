@@ -1,19 +1,19 @@
 import * as THREE from 'three';
-import * as auth from './spotify-auth.js?v=mxobq2c9';
-import * as sp from './spotify-api.js?v=mxobq2c9';
-import { lookupBpm, prefetchBpm, lookupDiag } from './bpm.js?v=mxobq2c9';
+import * as auth from './spotify-auth.js?v=mxockdu0';
+import * as sp from './spotify-api.js?v=mxockdu0';
+import { lookupBpm, prefetchBpm, lookupDiag } from './bpm.js?v=mxockdu0';
 export const BUILD = (/[?&]v=([\w]+)/.exec(import.meta.url) || [, 'dev'])[1];
-import { fetchOsu } from './osu.js?v=mxobq2c9';
-import { SdkPlayer, ConnectPlayer, PracticePlayer, PRACTICE_TRACKS, drmCheck } from './players.js?v=mxobq2c9';
-import { getTempo, saveTempo, TapTempo } from './beatmap.js?v=mxobq2c9';
-import { lookupStructure, analyze, structureSummary } from './structure.js?v=mxobq2c9';
-import { Game } from './game.js?v=mxobq2c9';
-import { modLabels } from './mods.js?v=mxobq2c9';
-import * as leaks from './leaks.js?v=mxobq2c9';
-import * as gdrive from './gdrive.js?v=mxobq2c9';
-import { Pointers } from './ui3d.js?v=mxobq2c9';
-import { Menu } from './menu3d.js?v=mxobq2c9';
-import * as prof from './profile.js?v=mxobq2c9';
+import { fetchOsu } from './osu.js?v=mxockdu0';
+import { SdkPlayer, ConnectPlayer, PracticePlayer, PRACTICE_TRACKS, drmCheck } from './players.js?v=mxockdu0';
+import { getTempo, saveTempo, TapTempo } from './beatmap.js?v=mxockdu0';
+import { lookupStructure, analyze, structureSummary } from './structure.js?v=mxockdu0';
+import { Game } from './game.js?v=mxockdu0';
+import { modLabels } from './mods.js?v=mxockdu0';
+import * as leaks from './leaks.js?v=mxockdu0';
+import * as gdrive from './gdrive.js?v=mxockdu0';
+import { Pointers } from './ui3d.js?v=mxockdu0';
+import { Menu } from './menu3d.js?v=mxockdu0';
+import * as prof from './profile.js?v=mxockdu0';
 
 const $ = (id) => document.getElementById(id);
 const settings = (() => { try { return JSON.parse(localStorage.getItem('bb.settings')) || {}; } catch { return {}; } })();
@@ -454,7 +454,7 @@ async function startTrack(track) {
     }
     S.maxPos = 0; S.ending = false; tapper.reset();
     game.loadTrack(track, tempo0, settings.difficulty || 'normal', { style: settings.style || 'saber', mods: settings.mods || {} });
-    hint.textContent = { saber: 'Esc: pause · Move the mouse to slice · T: tap tempo', ride: 'Esc: pause · The mouse moves the hand · T: tap tempo', shoot: 'Esc: pause · Mouse aims, click fires · T: tap tempo', still: 'Esc: pause · Time moves when the mouse moves · click fires', tap: 'Esc: pause · Mouse aims · click or Z/X taps (hold for sliders and spinners)', drums: 'Esc: pause · D F J K: drums · R U I: cymbals · Space: kick', viz: 'Esc: pause · Click or → next look · ← previous · 1-9 pick · F fullscreen · N next song' }[game.style];
+    hint.textContent = { saber: 'Esc: pause · Move the mouse to slice · T: tap tempo', ride: 'Esc: pause · The mouse moves the hand · T: tap tempo', shoot: 'Esc: pause · Mouse aims, click fires · T: tap tempo', still: 'Esc: pause · Time moves when the mouse moves · click fires', tap: 'Esc: pause · Mouse aims · click or Z/X taps (hold for sliders and spinners)', drums: 'Esc: pause · D F J K: drums · R U I: cymbals · Space: kick', viz: 'Esc: pause · Click or → next look · ← previous · M menu · S L-R Stereo · F fullscreen · N next song' }[game.style];
     if (game.style === 'tap' && track.osu) {
       const src = game.styles.tap.source;
       game.flash(src ? `osu! map: ${src.name} · by ${src.mapper}` : 'osu! map found, but its tempo doesn\'t match the song: playing a generated map', 5000);
