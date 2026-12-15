@@ -1,5 +1,5 @@
-import { Panel, placeOnArc, rr, fitText, FONT, C } from './ui3d.js?v=mxo8cjoh';
-import { STYLES, MODS, MOD_ORDER, modMultiplier, toggleMod } from './mods.js?v=mxo8cjoh';
+import { Panel, placeOnArc, rr, fitText, FONT, C } from './ui3d.js?v=mxo8i39x';
+import { STYLES, MODS, MOD_ORDER, modMultiplier, toggleMod } from './mods.js?v=mxo8i39x';
 
 // In-world menus: song select (song wall | fight card | corner), pause, results.
 // Everything here is drawn on canvases; the app supplies data + callbacks via `api`.
@@ -346,14 +346,14 @@ export class Menu {
       saber: ['Slice pink cubes with the left saber, blue with the right', 'Swing the way the arrow points · dots: any way', 'Keep sabers off mines · duck and lean past walls'],
       ride: ['Touch pink notes with the left hand, blue with the right', 'Green: either hand · gold: both hands together', 'Hold your hand on the rails to the end · dodge walls'],
       shoot: ['Trigger/pinch fires · shoot enemies on the beat', 'Dodge red bullets (head only) · whip close ones', 'Squeeze the grip (or point down) to reload'],
-      viz: ['A visualizer: no notes, just the song', 'Right trigger: next look · left trigger: previous', 'Shuffle changes the look every few bars'],
+      viz: ['A visualizer: no notes, just the song', 'Right trigger: next look · left: previous · point at □: fullscreen', 'Shuffle changes the look every few bars'],
       drums: ['Hit the pad or cymbal of each note\'s colour as it reaches the line', 'Either trigger is the kick (the orange bar)', 'Clear white phrases for surge; hit the gold crash after a free fill'],
       tap: ['Point the right controller: the dot is your cursor', 'Either trigger taps circles as the ring closes', 'Hold a trigger to follow slider balls and spin spinners'],
       still: ['Time moves only when you move · trigger fires', 'Spent? Throw it (grip) · grab another from the table', 'Block bullets with a weapon · melee close enemies'],
     }[st];
     const help = this.api.inVR()
       ? ['Trigger or pinch: select · Stick: scroll', ...how, 'Pause: B/Y, Meta button, or tap left wrist · A/X: tap the beat']
-      : ['Click: select · Wheel: scroll', st === 'shoot' || st === 'still' ? `In game: mouse aims, click fires${st === 'still' ? '; moving the mouse moves time' : ''}` : st === 'viz' ? 'In game: click or → next look, ← previous, 1-9 pick' : st === 'drums' ? 'In game: D F J K drums, R U I cymbals, Space kick' : st === 'tap' ? 'In game: mouse aims, click or Z/X taps (hold for sliders)' : st === 'ride' ? 'In game: the mouse moves the hand' : 'In game: move the mouse to swing the saber', 'T tap tempo · [ ] nudge the beat', 'Esc pause · N next song', 'Add ?bot=1 to the address to watch a bot play'];
+      : ['Click: select · Wheel: scroll', st === 'shoot' || st === 'still' ? `In game: mouse aims, click fires${st === 'still' ? '; moving the mouse moves time' : ''}` : st === 'viz' ? 'In game: click or → next look, ← previous, 1-9 pick, F fullscreen' : st === 'drums' ? 'In game: D F J K drums, R U I cymbals, Space kick' : st === 'tap' ? 'In game: mouse aims, click or Z/X taps (hold for sliders)' : st === 'ride' ? 'In game: the mouse moves the hand' : 'In game: move the mouse to swing the saber', 'T tap tempo · [ ] nudge the beat', 'Esc pause · N next song', 'Add ?bot=1 to the address to watch a bot play'];
     const diag = this.api.headsetAudio && this.api.headsetAudio();
     (diag ? [fitText(g, `Headset audio: ${diag}`, W - 50), ...help.slice(0, 4)] : help).forEach((l, i) => g.fillText(l, 30, 680 + i * 24));
     g.textAlign = 'right'; g.fillStyle = 'rgba(244,240,255,0.35)'; g.font = FONT(500, 15); g.fillText(`build ${this.api.build()}`, W - 24, 26);

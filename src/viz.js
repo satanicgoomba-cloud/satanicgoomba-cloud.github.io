@@ -1,15 +1,17 @@
 import * as THREE from 'three';
-import { sectionAt } from './beatmap.js?v=mxo8cjoh';
+import { sectionAt } from './beatmap.js?v=mxo8i39x';
 
 // SPECTRUM style: no notes, just the song on a big early-2000s media player screen with a set of
 // visualizations. Your own songs (leaks, practice beats) are read straight from the audio (spectrum and
 // waveform). Spotify won't share its audio, so there the picture is driven by the song's beat, its
 // sections (calm / verse / chorus) and the generated note map, which follow the music closely.
 // Right trigger / click / → : next visualization. Left trigger / ← : previous. 1-9 pick one.
+// The square (maximise) button in the title bar, or F, goes fullscreen; the corner button (or Esc on a screen) comes back.
 
 const VW = 512, VH = 288;            // visualization resolution (soft and blocky when stretched, like the old ones)
 const CW = 1024, CH = 704;           // player window texture
 const VIEW = { x: 32, y: 52, w: 960, h: 540 }; // where the visualization sits in the window (px)
+const MAX_BTN = { x: CW - 84, y: 8, w: 30, h: 28 }; // the maximise button (px)
 const PW = 3.6;                      // window width in metres
 const NB = 64;                       // spectrum bands
 
@@ -52,12 +54,29 @@ export class VizStyle {
     this.root = new THREE.Group(); this.root.visible = false; game.scene.add(this.root);
     this.winTex = new THREE.CanvasTexture(this.win); this.winTex.colorSpace = THREE.SRGBColorSpace;
     const wm = new THREE.Mesh(new THREE.PlaneGeometry(PW, CH * s), new THREE.MeshBasicMaterial({ map: this.winTex, transparent: true, fog: false, toneMapped: false }));
-    this.root.add(wm);
+    this.root.add(wm); this.wm = wm;
     this.vizTex = new THREE.CanvasTexture(this.cv); this.vizTex.colorSpace = THREE.SRGBColorSpace;
     const vm = new THREE.Mesh(new THREE.PlaneGeometry(VIEW.w * s, VIEW.h * s), new THREE.MeshBasicMaterial({ map: this.vizTex, fog: false, toneMapped: false }));
     vm.position.set((VIEW.x + VIEW.w / 2 - CW / 2) * s, (CH / 2 - VIEW.y - VIEW.h / 2) * s, 0.004);
-    this.root.add(vm);
-    // a soft glow behind the window, tinted by the picture
+    this.root.add(vm); this.vm = vm; this.vmW = VIEW.w * s; this.vmH = VIEW.h * s;
+    // fullscreen: a small restore button in the picture's top-right corner
+    const rc = mk(64, 64), rx = rc.getContext('2d');
+    rx.fillStyle = 'rgba(20,40,90,0.75)'; rx.beginPath(); rx.roundRect(2, 2, 60, 60, 10); rx.fill(); rx.strokeStyle = '#cfe6ff'; rx.lineWidth = 3; rx.stroke();
+    rx.strokeRect(14, 24, 24, 24); rx.strokeRect(24, 14, 26, 24);
+    this.restore = new THREE.Mesh(new THREE.PlaneGeometry(0.12, 0.12), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(rc), transparent: true, opacity: 0.55, fog: false, toneMapped: false, depthTest: false }));
+    this.restore.position.set(this.vmW / 2 - 0.09, this.vmH / 2 - 0.09, 0.003); this.restore.renderOrder = 10; this.restore.visible = false; vm.add(this.restore);
+    this.full = false;
+    // pointing at the window in VR: a laser and a dot, one per hand
+    this.lasers = {}; this.hover = { L: null, R: null, mouse: null };
+    for (const hd of ['L', 'R']) {
+      const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 0, 0, -1], 3));
+      const line = new THREE.Line(lg, new THREE.LineBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.6, fog: false }));
+      const dot = new THREE.Mesh(new THREE.CircleGeometry(0.02, 16), new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false, depthTest: false }));
+      line.frustumCulled = false; line.visible = dot.visible = false; dot.renderOrder = 11; game.scene.add(line, dot);
+      this.lasers[hd] = { line, dot };
+    }
+    this._ray = new THREE.Raycaster(); this._m = new THREE.Matrix4(); this._p = new THREE.Vector3(); this._q = new THREE.Quaternion(); this._sc = new THREE.Vector3();
+    addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && this.full && !game.r.xr.isPresenting) this.setFull(false); });    // a soft glow behind the window, tinted by the picture
     const gc = mk(128, 128), gx = gc.getContext('2d'), gr = gx.createRadialGradient(64, 64, 0, 64, 64, 64);
     gr.addColorStop(0, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.45, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     gx.fillStyle = gr; gx.fillRect(0, 0, 128, 128);
@@ -71,13 +90,18 @@ export class VizStyle {
     this.winAt = 0;
 
     game.r.xr.addEventListener('sessionstart', () => {
-      game.r.xr.getSession().addEventListener('selectstart', (e) => { if (this.live()) this.step(e.inputSource.handedness === 'left' ? -1 : 1); });
+      game.r.xr.getSession().addEventListener('selectstart', (e) => {
+        if (!this.live()) return;
+        const hd = e.inputSource.handedness === 'left' ? 'L' : 'R', b = this.hover[hd];
+        if (b === 'max' || b === 'restore') this.setFull(!this.full); else this.step(hd === 'L' ? -1 : 1);
+      });
     });
     addEventListener('keydown', (e) => {
       if (!this.live() || e.repeat || e.target.tagName === 'INPUT') return;
       if (e.key === 'ArrowRight') this.step(1);
       else if (e.key === 'ArrowLeft') this.step(-1);
       else if (/^[1-9]$/.test(e.key)) this.pick(+e.key - 1);
+      else if (e.key.toLowerCase() === 'f') this.setFull(!this.full);
     });
   }
 
@@ -89,10 +113,37 @@ export class VizStyle {
     if (PRESETS[i].key === 'auto') this.autoAt = 0;
     this.g.flash(`Visualization: ${PRESETS[i].name}`, 1500);
   }
-  desktopFire() { this.step(1); }
+  desktopFire() {
+    const g = this.g, b = g.desktop.ray ? this._hit(g.desktop.ray).b : null;
+    if (b === 'max' || b === 'restore') this.setFull(!this.full); else this.step(1);
+  }
+  /** Fullscreen: no window frame, the picture fills your view. On a screen the browser goes fullscreen too. */
+  setFull(on) {
+    this.full = on; this.winAt = 0;
+    if (this.g.r.xr.isPresenting) return;
+    try {
+      if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+      else if (!on && document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    } catch { /* not allowed here */ }
+  }
+  /** What a ray points at: the maximise button, the restore button, the window, or nothing. */
+  _hit(ray) {
+    if (!this.root.visible) return { b: null };
+    this.root.updateMatrixWorld(true);
+    this._ray.ray.copy(ray);
+    const targets = this.full ? [this.restore, this.vm] : [this.wm];
+    const hit = this._ray.intersectObjects(targets, false)[0];
+    if (!hit) return { b: null };
+    if (hit.object === this.restore) return { b: 'restore', point: hit.point };
+    if (hit.object === this.wm && hit.uv) {
+      const x = hit.uv.x * CW, y = (1 - hit.uv.y) * CH;
+      if (x >= MAX_BTN.x - 4 && x <= MAX_BTN.x + MAX_BTN.w + 4 && y >= MAX_BTN.y - 4 && y <= MAX_BTN.y + MAX_BTN.h + 4) return { b: 'max', point: hit.point };
+    }
+    return { b: 'win', point: hit.point };
+  }
 
   /* ---------- plug-in interface (no notes in this style) ---------- */
-  reset() { this.root.visible = false; this.rings.length = 0; this.bi = 0; this.beatN = -1; }
+  reset() { if (this.full) this.setFull(false); this.root.visible = false; for (const l of Object.values(this.lasers)) l.line.visible = l.dot.visible = false; this.rings.length = 0; this.bi = 0; this.beatN = -1; }
   convert(items, { tempo }) {
     const g = this.g, spb = 60000 / tempo.bpm, shift = g.shiftMs || 0, dur = (g.track && g.track.duration_ms) || 240000;
     this.notes = items.filter((n) => n.type === 'note').map((n) => n.t).sort((a, b) => a - b);
@@ -104,15 +155,32 @@ export class VizStyle {
   spawn() { return null; }
   place() { return true; }
   collide() {}
-  handFrame() {}
+  /** VR: each controller's pointing ray; shows a laser while it points at the player. */
+  handFrame(h, dt, live) {
+    const g = this.g, L = this.lasers[h.hand];
+    if (!L) return;
+    const prev = this.hover[h.hand]; this.hover[h.hand] = null; L.line.visible = L.dot.visible = false;
+    if (!live || !g.r.xr.isPresenting) { if (prev) this.winAt = 0; return; }
+    const frame = g.r.xr.getFrame(), ref = g.r.xr.getReferenceSpace(), sp = h.tracked && h.src && h.src.targetRaySpace, pose = frame && ref && sp && frame.getPose(sp, ref);
+    if (!pose) return;
+    this._m.fromArray(pose.transform.matrix); g.rig.updateMatrixWorld(); this._m.premultiply(g.rig.matrixWorld); this._m.decompose(this._p, this._q, this._sc);
+    const ray = new THREE.Ray(this._p.clone(), new THREE.Vector3(0, 0, -1).applyQuaternion(this._q));
+    const r = this._hit(ray);
+    if (r.b !== prev) this.winAt = 0; // redraw the button highlight
+    if (!r.b) return;
+    this.hover[h.hand] = r.b;
+    const at = L.line.geometry.attributes.position; at.setXYZ(0, ray.origin.x, ray.origin.y, ray.origin.z); at.setXYZ(1, r.point.x, r.point.y, r.point.z); at.needsUpdate = true;
+    L.dot.position.copy(r.point); L.dot.quaternion.copy(this.root.getWorldQuaternion(this._q)); L.dot.translateZ(0.01);
+    L.dot.material.color.setHex(r.b === 'max' || r.b === 'restore' ? 0xffd23f : 0xffffff);
+    L.line.visible = L.dot.visible = true;
+  }
   desktopHand(h) { h.mesh.position.set(h.hand === 'L' ? -0.4 : 0.4, this.g.headY - 0.9, -0.2); h.mesh.quaternion.identity(); return true; }
 
   updateFx(dt, pos, live) {
     const g = this.g;
     this.root.visible = g.mode === 'play';
-    if (!this.root.visible) return;
-    if (g.r.xr.isPresenting) this.root.position.set(0, g.headY + 0.08, -3.1);
-    else this.root.position.set(0, g.headY - 0.1, -2.2); // screen: closer, so it fills the view
+    if (!this.root.visible) { if (this.full) this.setFull(false); return; }
+    this._layout();
     if (!live) { this._window(pos, true); return; }
     this.t += dt;
     this._listen(dt, pos);
@@ -130,6 +198,32 @@ export class VizStyle {
     this.glow.material.color.setHSL(((this.hue % 360) + 360) % 360 / 360, 0.8, 0.5);
     this.glow.material.opacity = 0.08 + this.level * 0.25 + this.kick * 0.1;
     this._window(pos, false);
+  }
+
+  /** Where the player sits: a window in front of you, or (fullscreen) just the picture, filling your view. */
+  _layout() {
+    const g = this.g, vy = this.vm.position.y;
+    this.wm.visible = !this.full; this.restore.visible = this.full;
+    this.restore.material.opacity = this.hover.L === 'restore' || this.hover.R === 'restore' || this.hover.mouse === 'restore' ? 1 : 0.55;
+    this.root.quaternion.identity();
+    this.restore.scale.setScalar(1); this.restore.position.set(this.vmW / 2 - 0.09, this.vmH / 2 - 0.09, 0.003);
+    if (g.r.xr.isPresenting) {
+      const k = this.full ? 2.1 : 1, z = this.full ? -3.6 : -3.1;
+      this.root.scale.setScalar(k); this.root.position.set(0, g.headY + (this.full ? -vy * k : 0.08), z);
+    } else if (!this.full) {
+      this.root.scale.setScalar(1); this.root.position.set(0, g.headY - 0.1, -2.2); // screen: close enough to fill most of the view
+      if (g.desktop.ray) { const b = this._hit(g.desktop.ray).b; if (b !== this.hover.mouse) { this.hover.mouse = b; this.winAt = 0; } }
+    } else { // screen, fullscreen: cover the whole view, square to the camera
+      const cam = g.camera, d = 1.5, cp = cam.getWorldPosition(this._p), dir = cam.getWorldDirection(new THREE.Vector3());
+      const vh = 2 * d * Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)), vw = vh * cam.aspect, k = Math.max(vw / this.vmW, vh / this.vmH) * 1.01;
+      this.root.scale.setScalar(k); this.root.quaternion.copy(cam.getWorldQuaternion(this._q));
+      // keep the restore button in the visible corner (the picture's own corner may be cropped), about 10 cm across
+      const hx = Math.min(this.vmW / 2, vw / (2 * k)), hy = Math.min(this.vmH / 2, vh / (2 * k));
+      this.restore.scale.setScalar(0.1 / (0.12 * k)); this.restore.position.set(hx - 0.08 / k, hy - 0.08 / k, 0.003);
+      this.root.position.copy(cp).addScaledVector(dir, d).add(new THREE.Vector3(0, -vy * k, 0).applyQuaternion(this.root.quaternion));
+      if (g.desktop.ray) { const b = this._hit(g.desktop.ray).b; if (b !== this.hover.mouse) this.hover.mouse = b; }
+    }
+    this.glow.visible = !this.full;
   }
 
   /* ---------- listening: real audio when we have it, else the beat map ---------- */
@@ -324,7 +418,7 @@ export class VizStyle {
         if (b.x < 12 || b.x > 148) { b.vx *= -1; b.x = clamp(b.x, 12, 148); }
         if (b.y < 10 || b.y > 80) { b.vy *= -1; b.y = clamp(b.y, 10, 80); }
       }
-      b.rr = b.r * (lava ? 0.9 : 1) * (0.85 + this.spec[4 + i * 8] * 0.55 + this.kick * 0.2);
+      b.rr = b.r * (lava ? 0.58 : 1) * (0.85 + this.spec[4 + i * 8] * (lava ? 0.35 : 0.55) + this.kick * 0.2); // lava: separate blobs that only touch now and then
     });
     return B;
   }
@@ -351,13 +445,15 @@ export class VizStyle {
       const hw = 15 + (y / 90) * 13; // glass: narrow at the top, wide at the bottom
       for (let x = 0; x < 160; x++) {
         const o = (y * 160 + x) * 4, ex = Math.abs(x - 80) - hw;
-        if (y < 7 || y > 82 || ex > 0) { d[o] = 6; d[o + 1] = 4; d[o + 2] = 12; d[o + 3] = 255; continue; }
+        if (y < 7 || y > 82 || ex > 1) { d[o] = 6; d[o + 1] = 4; d[o + 2] = 12; d[o + 3] = 255; continue; }
+        const ga = clamp(0.5 - ex, 0, 1); // anti-aliased glass edge
         let f = 0; for (const b of B) { const dx = x - b.x, dy = (y - b.y) * 1.25; f += (b.rr * b.rr) / (dx * dx + dy * dy + 1); }
-        f += Math.max(0, (y - 74) / 8) * 1.2; // a pool of wax on the bottom
+        f += Math.max(0, (y - 77) / 5) * 1.2; // a thin pool of wax on the bottom
         const a = clamp((f - 0.9) / 0.3, 0, 1), heat = 0.5 + (y / 90) * 0.7 + this.kick * 0.3, edge = clamp(1 + ex / 3, 0, 1) * 0.35; // brighter near the bulb, glassy edge
         d[o] = (wax.r * 255 * heat) * a + (liq.r * 255 * heat + 60 * edge) * (1 - a);
         d[o + 1] = (wax.g * 255 * heat + 40 * a * clamp(f - 1.4, 0, 1)) * a + (liq.g * 255 * heat + 60 * edge) * (1 - a);
         d[o + 2] = (wax.b * 255 * heat) * a + (liq.b * 255 * heat + 80 * edge) * (1 - a); d[o + 3] = 255;
+        if (ga < 1) { d[o] = d[o] * ga + 6 * (1 - ga); d[o + 1] = d[o + 1] * ga + 4 * (1 - ga); d[o + 2] = d[o + 2] * ga + 12 * (1 - ga); }
       }
     }
     this.mx.putImageData(this.mimg, 0, 0);
@@ -423,7 +519,8 @@ export class VizStyle {
     c.font = 'bold 22px Tahoma, Verdana, sans-serif'; c.textBaseline = 'middle'; c.textAlign = 'left';
     c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillText('Now Playing', 22, 24); c.fillStyle = '#fff'; c.fillText('Now Playing', 20, 22);
     // window buttons
-    [['#3a7bf0', '_'], ['#3a7bf0', '□'], ['#e0502c', '×']].forEach(([col, ch], i) => {
+    const hot = this.hover.L === 'max' || this.hover.R === 'max' || this.hover.mouse === 'max';
+    [['#3a7bf0', '_'], [hot ? '#7fb6ff' : '#3a7bf0', '□'], ['#e0502c', '×']].forEach(([col, ch], i) => {
       const x = CW - 120 + i * 36;
       const bg = c.createLinearGradient(0, 8, 0, 36); bg.addColorStop(0, '#fff'); bg.addColorStop(0.25, col); bg.addColorStop(1, col);
       c.fillStyle = bg; c.strokeStyle = '#fff'; c.lineWidth = 1.5; c.beginPath(); c.roundRect(x, 8, 30, 28, 5); c.fill(); c.stroke();

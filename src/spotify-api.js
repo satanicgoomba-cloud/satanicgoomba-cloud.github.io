@@ -1,4 +1,4 @@
-import { getAccessToken } from './spotify-auth.js?v=mxo8cjoh';
+import { getAccessToken } from './spotify-auth.js?v=mxo8i39x';
 
 const API = 'https://api.spotify.com/v1';
 
