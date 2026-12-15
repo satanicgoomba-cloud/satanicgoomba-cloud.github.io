@@ -1,6 +1,6 @@
 import * as THREE from 'three';
-import { sectionAt } from './beatmap.js?v=mxoa4y5b';
-import { addLooks, MORE } from './viz-more.js?v=mxoa4y5b';
+import { sectionAt } from './beatmap.js?v=mxobq2c9';
+import { addLooks, MORE } from './viz-more.js?v=mxobq2c9';
 
 // SPECTRUM style: no notes, just the song on a big early-2000s media player screen with a set of
 // visualizations. Your own songs (leaks, practice beats) are read straight from the audio (spectrum and
@@ -91,7 +91,10 @@ export class VizStyle {
     this.glow.position.z = -0.05; this.root.add(this.glow);
     // audio data
     this.spec = new Float32Array(NB); this.peak = new Float32Array(NB); this.wave = new Float32Array(256);
-    this.fbuf = new Uint8Array(512); this.tbuf = new Uint8Array(1024); this.prevV = new Float32Array(512);
+    this.fbuf = new Uint8Array(512); this.tbuf = new Uint8Array(1024); this.prevF = new Float32Array(512); this.sbuf = new Uint8Array(512);
+    this.ceil = new Float32Array(NB).fill(0.6); this.floor = new Float32Array(NB).fill(0.4); this.snare = 0; this.hat = 0;
+    this.hitSt = [['hitK', 40, 130], ['hitS', 180, 500], ['hitH', 6000, 14000]].map(([key, lo, hi]) => ({ key, lo, hi, m: 0, v: 0, since: 1, amt: 0 }));
+    this.vox = { c: -20, p: 0, side: 0.3, warm: 0, el: 0, st: { p: { m: 0, v: 0 } } };
     this.vocal = 0; this.tone = 0.5;
     this.bass = 0; this.mid = 0; this.treble = 0; this.level = 0; this.kick = 0; this.beatN = -1; this.hue = 200; this.t = 0;
     this.rings = []; this.beats = []; this.notes = []; this.bi = 0; this.ni = 0; this.spb = 500; this.lastKey = null; this.energy = 0.6;
@@ -152,7 +155,8 @@ export class VizStyle {
   }
 
   /* ---------- plug-in interface (no notes in this style) ---------- */
-  reset() { if (this.full) this.setFull(false); this.root.visible = this.dome.visible = this.restore.visible = false; for (const l of Object.values(this.lasers)) l.line.visible = l.dot.visible = false; this.rings.length = 0; this.bi = 0; this.beatN = -1; }
+  reset() { if (this.full) this.setFull(false); this.root.visible = this.dome.visible = this.restore.visible = false; for (const l of Object.values(this.lasers)) l.line.visible = l.dot.visible = false; this.rings.length = 0; this.bi = 0; this.beatN = -1; this.lastNote = undefined;
+    const V = this.vox; V.warm = 0; V.el = 0; V.c = -20; V.side = 0.3; V.st.p = { m: 0, v: 0 }; this.vocal = 0; }
   convert(items, { tempo }) {
     const g = this.g, spb = 60000 / tempo.bpm, shift = g.shiftMs || 0, dur = (g.track && g.track.duration_ms) || 240000;
     this.notes = items.filter((n) => n.type === 'note').map((n) => n.t).sort((a, b) => a - b);
@@ -203,6 +207,10 @@ export class VizStyle {
     }
     if (key !== this.lastKey) { this.cx.fillStyle = '#000'; this.cx.fillRect(0, 0, VW, VH); this.lastKey = key; }
     this[`_${key}`](dt);
+    if (this.hat > 0.25) { // cymbals: a few sparkles over any look
+      const c = this.cx; c.fillStyle = `rgba(255,255,255,${this.hat * 0.7})`;
+      for (let i = 0; i < 6; i++) c.fillRect(Math.random() * VW, Math.random() * VH, 2, 2);
+    }
     this.vizTex.needsUpdate = true; if (this.full) this.domeTex.needsUpdate = true;
     this.glow.material.color.setHSL(((this.hue % 360) + 360) % 360 / 360, 0.8, 0.5);
     this.glow.material.opacity = 0.08 + this.level * 0.25 + this.kick * 0.1;
@@ -247,23 +255,29 @@ export class VizStyle {
     if (an && an.frequencyBinCount) {
       an.getByteFrequencyData(this.fbuf); an.getByteTimeDomainData(this.tbuf);
       const n = an.frequencyBinCount;
+      // auto-levels per band: a ceiling that jumps up and sinks back over a few seconds, and a slow floor, so a
+      // loud, packed mix (most rock) still swings top to bottom instead of sitting near the top
       for (let i = 0; i < NB; i++) {
         const lo = Math.floor(1.2 * Math.pow(n / 1.6, i / NB)), hi = Math.max(lo + 1, Math.floor(1.2 * Math.pow(n / 1.6, (i + 1) / NB)));
         let m = 0; for (let k = lo; k < hi && k < n; k++) m = Math.max(m, this.fbuf[k]);
-        const v = Math.pow(m / 255, 1.5) * (0.85 + 0.4 * i / NB);
-        this.spec[i] += (v - this.spec[i]) * (v > this.spec[i] ? 0.8 : 0.25);
+        const x = m / 255;
+        this.ceil[i] = Math.max(x, this.ceil[i] - dt * 0.06); this.floor[i] = Math.min(x, this.floor[i] + dt * 0.03);
+        const span = Math.max(0.18, this.ceil[i] - this.floor[i]), v = Math.pow(clamp((x - (this.ceil[i] - span)) / span, 0, 1), 1.3) * (0.92 + 0.16 * i / NB);
+        this.spec[i] += (v - this.spec[i]) * (v > this.spec[i] ? 0.85 : 0.3);
       }
+      this._hits(an, dt);
       const step = this.tbuf.length / 256;
       let mx = 0; for (let i = 0; i < 256; i++) { const w = (this.tbuf[Math.floor(i * step)] - 128) / 128; this.wave[i] = w; mx = Math.max(mx, Math.abs(w)); }
       this.wGain = (this.wGain || 1) + (Math.min(6, 0.7 / Math.max(0.05, mx)) - (this.wGain || 1)) * Math.min(1, dt * 2); // auto-gain so quiet songs still swing
       for (let i = 0; i < 256; i++) this.wave[i] = clamp(this.wave[i] * this.wGain, -1, 1);
-      this.kick = Math.max(this.kick * Math.exp(-dt * 7), this.onBeat ? 0.6 + this.spec[1] * 0.4 : 0);
-      this._voiceFromAudio(an, dt);
+      this._voiceFromAudio(an, g.player.anS, dt);
     } else {
       // Spotify: build a spectrum from the beat, the sections and the note map
       const kick = Math.exp(-ph * 7), h8 = Math.exp(-((ph * 2) % 1) * 10);
       while (this.ni < this.notes.length - 1 && this.notes[this.ni + 1] <= pos) this.ni++;
       const nt = this.notes[this.ni], note = nt !== undefined && nt <= pos ? Math.exp(-(pos - nt) / 170) : 0;
+      const newNote = nt !== undefined && nt <= pos && nt !== this.lastNote; if (newNote) this.lastNote = nt;
+      this.hitK = this.onBeat; this.hitS = newNote && !this.onBeat; this.hitH = false; // the note map has the off-beat hits
       for (let i = 0; i < NB; i++) {
         const f = i / (NB - 1);
         let v = E * (0.5 - 0.32 * f) + 0.16 * vnoise(i * 0.55 + this.t * 2.6) * (0.5 + E);
@@ -278,34 +292,72 @@ export class VizStyle {
         this.wave[i] = (Math.sin(x * 2 + this.t * 9) * (0.25 + kick * 0.5) + Math.sin(x * 7 + this.t * 23) * note * 0.35 + Math.sin(x * 19 - this.t * 41) * h8 * 0.15 * E) * (0.5 + E * 0.6);
       }
       this.kick = Math.max(this.kick * Math.exp(-dt * 7), this.onBeat ? 0.5 + 0.5 * E : 0);
+      this.snare = Math.max(this.snare * Math.exp(-dt * 9), this.hitS ? 0.6 : 0); this.hat = this.hat * Math.exp(-dt * 14);
       // no audio to listen to: sung parts are guessed from the song's sections, in phrases of about two bars
       const sung = sec && /verse|chorus|pre|bridge/.test(sec.kind) ? (sec.kind === 'chorus' ? 0.8 : 0.6) : 0.1;
       const phrase = vnoise(pos / (this.spb * 8)) > 0.38 ? 1 : 0.25, v = sung * phrase * (0.75 + 0.25 * note);
       this.vocal += (v - this.vocal) * Math.min(1, dt * (v > this.vocal ? 4 : 1.5));
       this.tone += (vnoise(pos / (this.spb * 2) + 7.3) - this.tone) * Math.min(1, dt * 2);
     }
+    this.gridBeat = this.onBeat; this.onBeat = this.onBeat || this.hitK || this.hitS; // spawn effects on every hit, half beats too
     let b = 0, m = 0, t = 0;
     for (let i = 0; i < NB; i++) { const v = this.spec[i]; if (i < 8) b += v / 8; else if (i < 36) m += v / 28; else t += v / 28; this.peak[i] = Math.max(v, this.peak[i] - dt * 0.6); }
     this.bass = b; this.mid = m; this.treble = t; this.level = (b + m + t) / 3;
     this.hue += dt * (12 + this.level * 40) + (this.onBeat ? 6 * E : 0);
   }
 
-  /** Is someone singing, and how high? The voice sits in roughly 250-3500 Hz and is tonal (peaky, not
-   *  noisy like cymbals) and steady (not a sudden hit like drums). A guess from the spectrum: it can't pull the
-   *  voice out of the mix, so busy synths can read as voice too. tone: where that band's energy is centred. */
-  _voiceFromAudio(an, dt) {
-    const n = an.frequencyBinCount, hz = an.context.sampleRate / an.fftSize, lo = Math.max(2, Math.round(250 / hz)), hi = Math.min(n - 1, Math.round(3500 / hz));
-    let sum = 0, logs = 0, flux = 0, cen = 0, cw = 0, tot = 0, lvl = 0;
-    for (let k = 0; k < n; k++) { const lin = Math.pow(10, (this.fbuf[k] / 255 * 70 - 100) / 20); tot += lin; }
-    for (let k = lo; k <= hi; k++) {
-      const m = this.fbuf[k] / 255, lin = Math.pow(10, (m * 70 - 100) / 20) + 1e-6;
-      sum += lin; logs += Math.log(lin); lvl += m; cen += lin * k * hz; cw += lin;
-      const d = m - this.prevV[k]; if (d > 0) flux += d; this.prevV[k] = m;
+  /** Hits: sudden jumps in the kick, snare and cymbal ranges, wherever they land (on the beat, half beats,
+   *  sixteenths). Each range keeps its own running average, so a hit means "louder than this part of the song". */
+  _hits(an, dt) {
+    const hz = an.context.sampleRate / an.fftSize, H = this.hitSt;
+    this.hitK = this.hitS = this.hitH = false;
+    for (const r of H) {
+      const a = Math.max(1, Math.round(r.lo / hz)), b = Math.min(this.fbuf.length - 1, Math.round(r.hi / hz));
+      let f = 0; for (let k = a; k <= b; k++) { const x = this.fbuf[k] / 255, d = x - this.prevF[k]; if (d > 0) f += d; } f /= b - a + 1;
+      const thr = r.m + 2.2 * Math.sqrt(r.v) + 0.012;
+      r.since += dt;
+      if (f > thr && r.since > 0.085) { r.since = 0; this[r.key] = true; r.amt = clamp((f - thr) / (thr + 0.02) + 0.5, 0.5, 1); }
+      const k = 1 - Math.exp(-dt / 0.5), d = f - r.m; r.m += k * d; r.v = (1 - k) * (r.v + k * d * d);
     }
-    const cnt = hi - lo + 1, mean = sum / cnt, flat = Math.exp(logs / cnt) / mean, share = sum / (tot + 1e-6), level = lvl / cnt, fl = flux / cnt;
-    const raw = clamp((level - 0.25) * 2.5, 0, 1) * clamp((0.55 - flat) / 0.4, 0, 1) * clamp((share - 0.25) * 2.5, 0, 1) * (1 - clamp(fl * 5, 0, 0.8));
-    this.vocal += (raw - this.vocal) * Math.min(1, dt * (raw > this.vocal ? 6 : 1.8));
-    const tone = clamp(Math.log2(cen / Math.max(1e-6, cw) / 250) / Math.log2(14), 0, 1);
+    for (let k = 0; k < this.fbuf.length; k++) this.prevF[k] = this.fbuf[k] / 255;
+    this.kick = Math.max(this.kick * Math.exp(-dt * 7), this.hitK ? 0.55 + 0.45 * H[0].amt : 0, this.onBeat ? 0.35 : 0);
+    this.snare = Math.max(this.snare * Math.exp(-dt * 9), this.hitS ? 0.5 + 0.5 * H[1].amt : 0);
+    this.hat = Math.max(this.hat * Math.exp(-dt * 14), this.hitH ? 0.5 + 0.5 * H[2].amt : 0);
+  }
+
+  /** Is someone singing, and how high? Singers are almost always mixed dead centre, while guitars, keys and
+   *  effects are spread left and right. So, like a karaoke vocal remover in reverse: in the voice range
+   *  (300-3000 Hz) keep only the frequencies that are equally loud in both ears, and see how big a share of the
+   *  whole song they are. Tested on a rock song against the lyric timings: about -10 dB while singing, -14 to
+   *  -18 dB in the instrumental parts. A guess, not a karaoke meter: a lone guitar in the middle can read as a
+   *  voice, and a wall of loud guitars can drown one out. Mono songs have no left/right to go on, so there it
+   *  falls back to how peaky the voice range is compared with the rest of the song. tone: how high it sits. */
+  _voiceFromAudio(an, anS, dt) {
+    const n = an.frequencyBinCount, hz = an.context.sampleRate / an.fftSize, lo = Math.max(3, Math.round(300 / hz)), hi = Math.min(n - 4, Math.round(3000 / hz));
+    const rng = an.maxDecibels - an.minDecibels, lin = (b) => Math.pow(10, (b / 255 * rng + an.minDecibels) / 20);
+    if (anS) anS.getByteFrequencyData(this.sbuf);
+    let tot = 0, me = 0, se = 0, ce = 0, cen = 0, pk = 0;
+    for (let k = 1; k < n; k++) tot += lin(this.fbuf[k]);
+    for (let k = lo; k <= hi; k++) {
+      const m = lin(this.fbuf[k]), sd = anS ? lin(this.sbuf[k]) : 0, c = m * clamp(1 - 2 * sd / (m + 1e-12), 0, 1);
+      me += m; se += sd; ce += c; cen += c * k * hz;
+      const x = this.fbuf[k] / 255, nb = Math.max(this.fbuf[k - 3], this.fbuf[k + 3]) / 255; if (x > nb) pk += x - nb;
+    }
+    const V = this.vox, a = 1 - Math.exp(-dt / 0.3);
+    V.side += (se / (me + 1e-12) - V.side) * Math.min(1, dt / 3); // how stereo the song is
+    let raw;
+    if (V.side > 0.04) {
+      V.c += (10 * Math.log10((ce + 1e-12) / (tot + 1e-12)) - V.c) * a;
+      raw = clamp((V.c + 14) / 5, 0, 1);
+    } else { // mono: peakiness against the song's own last minute
+      V.p += (pk / (hi - lo + 1) - V.p) * a; V.el += dt;
+      const s = V.st.p, k = 1 - Math.exp(-dt / Math.min(60, 2 + V.el)), d = V.p - s.m; s.m += k * d; s.v = (1 - k) * (s.v + k * d * d);
+      raw = clamp((d / Math.sqrt(Math.max(s.v, 1.6e-5)) + 0.3) / 2, 0, 1);
+    }
+    V.warm = Math.min(1, V.warm + dt / 1.5);
+    raw *= V.warm;
+    this.vocal += (raw - this.vocal) * Math.min(1, dt * (raw > this.vocal ? 5 : 1.6));
+    const tone = clamp(Math.log2(cen / Math.max(1e-12, ce) / 300) / Math.log2(10), 0, 1);
     this.tone += (tone - this.tone) * Math.min(1, dt * 3);
   }
 
@@ -326,7 +378,7 @@ export class VizStyle {
     for (let i = 0; i < n; i++) {
       const k = Math.floor(i * NB / n * 0.9), v = this.spec[k], h = v * (base - 16), x = 8 + i * (bw + gap);
       c.fillStyle = grad; c.fillRect(x, base - h, bw, h);
-      c.fillStyle = 'rgba(255,255,255,0.9)'; c.fillRect(x, base - this.peak[k] * (base - 16) - 3, bw, 2);
+      c.fillStyle = `rgba(255,255,255,${0.6 + this.snare * 0.4})`; c.fillRect(x, base - this.peak[k] * (base - 16) - 3, bw, 2 + this.snare * 2);
       c.fillStyle = grad; c.globalAlpha = 0.25; c.fillRect(x, base + 2, bw, h * 0.35); c.globalAlpha = 1; // reflection
     }
     // the wave along the bottom
@@ -337,7 +389,7 @@ export class VizStyle {
 
   _scope() {
     this._feedback(1.0, 0, 0.82);
-    const c = this.cx; c.lineWidth = 2 + this.kick * 2; c.shadowBlur = 0;
+    const c = this.cx; c.lineWidth = 2 + this.kick * 2 + this.snare * 2; c.shadowBlur = 0;
     for (let L = 0; L < 2; L++) {
       c.strokeStyle = hsl(this.hue + L * 120, 100, 60 + L * 10); c.beginPath();
       for (let i = 0; i < 256; i++) { const x = i / 255 * VW, y = VH / 2 + this.wave[(i + L * 9) % 256] * VH * (0.32 + this.bass * 0.2) * (L ? -0.7 : 1); i ? c.lineTo(x, y) : c.moveTo(x, y); }
@@ -391,7 +443,7 @@ export class VizStyle {
   _spikes() {
     this._fade(0.35);
     const c = this.cx, n = NB * 2, R = 30 + this.bass * 25;
-    c.save(); c.translate(VW / 2, VH / 2); c.rotate(this.t * 0.25);
+    this.spin = (this.spin || 0) + 0.004 + this.snare * 0.05; c.save(); c.translate(VW / 2, VH / 2); c.rotate(this.spin);
     for (let i = 0; i < n; i++) {
       const v = this.spec[i < NB ? i : n - 1 - i], a = i / n * Math.PI * 2 - Math.PI / 2, L = R + v * VH * 0.42;
       c.strokeStyle = hsl(this.hue + i * 360 / n, 100, 55 + v * 25); c.lineWidth = 2;

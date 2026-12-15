@@ -2,7 +2,8 @@
 // Private File System). Nothing is uploaded anywhere: the files stay on this headset or computer.
 // Because the game has the real audio here, it finds the tempo, beat and loud/quiet parts itself.
 
-import * as gdrive from './gdrive.js?v=mxoa4y5b';
+import * as gdrive from './gdrive.js?v=mxobq2c9';
+import { listenTap } from './shared.js?v=mxobq2c9';
 
 const INDEX = 'bb.leaks', INFO = 'bb.leakInfo', DIR = 'leaks';
 const AUDIO_EXT = /\.(mp3|m4a|aac|wav|flac|ogg|opus|webm)$/i;
@@ -304,7 +305,7 @@ export class LeakPlayer {
     this.out = this.ctx.createGain(); this.out.gain.value = 0.9;
     this.lp = this.ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000; // muffles the music when time slows
     this.out.connect(this.lp).connect(this.ctx.destination);
-    this.an = this.ctx.createAnalyser(); this.an.fftSize = 1024; this.an.smoothingTimeConstant = 0.55; this.lp.connect(this.an); // for SPECTRUM
+    Object.assign(this, listenTap(this.ctx, this.lp)); // for SPECTRUM
     this.rate = 1; this.ancCtx = 0; this.ancSong = 0;
   }
   activate() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }

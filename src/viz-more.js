@@ -1,6 +1,6 @@
 // More SPECTRUM visualizations: tunnels, stars, ridges, ferrofluid on a magnet strip, voice-driven looks and
 // more gloopy ones. Each is a method mixed into VizStyle (this = the style): it reads this.spec (64 bands),
-// this.wave, this.bass/mid/treble/level, this.kick (beat pulse), this.onBeat, this.vocal (how much it sounds
+// this.wave, this.bass/mid/treble/level, this.kick / this.snare / this.hat (pulses from real drum hits, half beats included), this.onBeat (any hit), this.vocal (how much it sounds
 // like someone is singing, 0-1), this.tone (how high the voice is, 0-1), this.hue, this.t, and draws into
 // this.cx (VW x VH).
 
@@ -13,7 +13,7 @@ export function addLooks(P, VW, VH, NB) {
   /** A tube of rings rushing at you. sides 0 = round; twist turns each ring; grid joins the corners. */
   P._tube = function (dt, sides, twist, grid, name) {
     const c = this.cx, N = 24;
-    this.tz = (this.tz || 0) + dt * (1.1 + this.level * 3 + this.kick * 2.5);
+    this.tz = (this.tz || 0) + dt * (1.1 + this.level * 3 + this.kick * 2.5 + this.snare * 2);
     c.fillStyle = 'rgba(0,0,0,0.55)'; c.fillRect(0, 0, VW, VH);
     const bend = 40 + this.bass * 60, ox = Math.sin(this.t * 0.55) * bend, oy = Math.cos(this.t * 0.4) * bend * 0.5;
     const fz = this.tz % 1, base = Math.floor(this.tz), pts = [];
@@ -22,7 +22,7 @@ export function addLooks(P, VW, VH, NB) {
       const cx = VW / 2 + ox * (d / N) ** 1.5, cy = VH / 2 + oy * (d / N) ** 1.5;
       const id = base + i, v = this.spec[(id * 5) % 48], a = clamp(1.25 - d / N, 0, 1);
       const rot = id * twist + this.t * 0.2;
-      c.strokeStyle = hsl(this.hue + id * 14 + this.tone * 90, 100, 45 + v * 35, a); c.lineWidth = Math.max(1, 9 * k * (0.6 + v));
+      c.strokeStyle = hsl(this.hue + id * 14 + this.tone * 90, 100, 45 + v * 35, a); c.lineWidth = Math.max(1, 9 * k * (0.6 + v + this.snare * 0.5));
       c.beginPath();
       if (!sides) c.ellipse(cx, cy, r, r * 0.8, rot, 0, Math.PI * 2);
       else for (let s = 0; s <= sides; s++) { const an = rot + s / sides * Math.PI * 2, x = cx + Math.cos(an) * r, y = cy + Math.sin(an) * r * 0.8; s ? c.lineTo(x, y) : c.moveTo(x, y); }
@@ -70,7 +70,7 @@ export function addLooks(P, VW, VH, NB) {
   P._stars = function (n) { if (!this.starList) this.starList = Array.from({ length: n }, () => ({ x: rnd(-1, 1), y: rnd(-1, 1), z: rnd(0.05, 1), h: rnd(0, 120) })); return this.starList; };
   P._warp = function (dt) {
     const c = this.cx; c.fillStyle = 'rgba(0,0,0,0.35)'; c.fillRect(0, 0, VW, VH);
-    const sp = 0.25 + this.level * 1.6 + this.kick * 1.2, cx = VW / 2, cy = VH / 2;
+    const sp = 0.25 + this.level * 1.6 + this.kick * 1.2 + this.snare * 0.9, cx = VW / 2, cy = VH / 2;
     for (const s of this._stars(260)) {
       const z0 = s.z; s.z -= dt * sp;
       if (s.z <= 0.02) { s.x = rnd(-1, 1); s.y = rnd(-1, 1); s.z = 1; continue; }
@@ -130,7 +130,7 @@ export function addLooks(P, VW, VH, NB) {
       c.fillStyle = hsl(this.hue + i * 7, 100, 50 + v * 25);
       for (const s of [-1, 1]) { const x = VW / 2 + s * (i * bw) - (s < 0 ? bw : 0); c.fillRect(x + 1, VH / 2 - h, bw - 2, h * 2); }
     }
-    c.fillStyle = hsl(this.hue + 180, 100, 85, 0.4 + this.vocal * 0.6); c.fillRect(0, VH / 2 - 1 - this.vocal * 3, VW, 2 + this.vocal * 6);
+    c.fillStyle = hsl(this.hue + 180, 100, 85, 0.4 + this.vocal * 0.6 + this.snare * 0.3); c.fillRect(0, VH / 2 - 1 - this.vocal * 3 - this.snare * 2, VW, 2 + this.vocal * 6 + this.snare * 4);
   };
   /** Halo: a ring of spectrum around a circular wave; the voice lights the middle. */
   P._halo = function () {
