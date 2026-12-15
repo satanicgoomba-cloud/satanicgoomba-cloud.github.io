@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { sectionAt } from './beatmap.js?v=mxockdu0';
-import { addLooks, MORE } from './viz-more.js?v=mxockdu0';
-import { addLooks3, LOOKS3, CATEGORIES } from './viz-looks3.js?v=mxockdu0';
-import { addHoliday, HOLIDAY } from './viz-holiday.js?v=mxockdu0';
+import { sectionAt } from './beatmap.js?v=mxoe0mbx';
+import { addLooks, MORE } from './viz-more.js?v=mxoe0mbx';
+import { addLooks3, LOOKS3, CATEGORIES } from './viz-looks3.js?v=mxoe0mbx';
+import { addHoliday, HOLIDAY } from './viz-holiday.js?v=mxoe0mbx';
+import { addLooks4, LOOKS4 } from './viz-looks4.js?v=mxoe0mbx';
 
 // SPECTRUM style: no notes, just the song on a big early-2000s media player screen with a set of
 // visualizations. Your own songs (leaks, practice beats) are read straight from the audio (spectrum and
@@ -23,15 +24,12 @@ const BASE = [
   { key: 'scope', name: 'Scope' },
   { key: 'swirl', name: 'Swirl' },
   { key: 'kaleido', name: 'Kaleidoscope' },
-  { key: 'plasma', name: 'Plasma' },
   { key: 'spikes', name: 'Spikes' },
   { key: 'rings', name: 'Colour Rings' },
   { key: 'melt', name: 'Melt' },
-  { key: 'goo', name: 'Goo' },
   { key: 'lava', name: 'Lava Lamp' },
-  { key: 'ferro', name: 'Ferrofluid' },
 ];
-const ALL = [...BASE, ...MORE, ...LOOKS3, ...HOLIDAY];
+const ALL = [...BASE, ...MORE, ...LOOKS3, ...LOOKS4, ...HOLIDAY];
 /** The menu's categories, and every look in menu order (Shuffle last). */
 export const CATS = [...CATEGORIES, { name: 'Holiday', keys: HOLIDAY.map((p) => p.key) }];
 export const PRESETS = [...CATS.flatMap((cat) => cat.keys.map((k) => ({ ...ALL.find((p) => p.key === k), cat: cat.name }))), { key: 'auto', name: 'Shuffle', cat: 'Shuffle' }];
@@ -516,18 +514,6 @@ export class VizStyle {
     c.restore();
   }
 
-  _plasma() {
-    const d = this.pimg.data, t = this.t * (0.6 + this.level * 1.4), sB = 1 + this.bass * 2, h0 = this.hue / 360;
-    for (let y = 0; y < 72; y++) for (let x = 0; x < 128; x++) {
-      const u = x / 128 * 6, v = y / 72 * 4;
-      const p = Math.sin(u * sB + t) + Math.sin((v + t * 0.7) * 1.3) + Math.sin((u + v + t * 0.5) * 0.9) + Math.sin(Math.hypot(u - 3, v - 2) * (2 + this.mid * 3) - t * 2);
-      const q = (p / 8 + 0.5 + h0) % 1, i = (y * 128 + x) * 4, k = this.kick * 0.35;
-      d[i] = 128 + 127 * Math.sin(q * 6.283) + k * 120; d[i + 1] = 128 + 127 * Math.sin(q * 6.283 + 2.09); d[i + 2] = 128 + 127 * Math.sin(q * 6.283 + 4.19) + k * 60; d[i + 3] = 255;
-    }
-    this.px.putImageData(this.pimg, 0, 0);
-    const c = this.cx; c.imageSmoothingEnabled = true; c.drawImage(this.pl, 0, 0, VW, VH);
-  }
-
   _spikes() {
     this._fade(0.35);
     const c = this.cx, n = NB * 2, R = 30 + this.bass * 25;
@@ -600,20 +586,6 @@ export class VizStyle {
     return B;
   }
 
-  /** Goo: glossy blobs that merge and pull apart, swelling with their part of the spectrum. */
-  _goo(dt) {
-    const B = this._blobField(dt, 1, false), d = this.mimg.data, h0 = this.hue;
-    const cols = B.map((b, i) => { const c = new THREE.Color().setHSL((((h0 + i * 50) % 360) + 360) % 360 / 360, 0.9, 0.5); return [c.r * 255, c.g * 255, c.b * 255]; });
-    for (let y = 0; y < 90; y++) for (let x = 0; x < 160; x++) {
-      let f = 0, r = 0, g = 0, bl = 0;
-      for (let i = 0; i < B.length; i++) { const b = B[i], dx = x - b.x, dy = y - b.y, w = (b.rr * b.rr) / (dx * dx + dy * dy + 1); f += w; r += cols[i][0] * w; g += cols[i][1] * w; bl += cols[i][2] * w; }
-      const a = clamp((f - 0.85) / 0.35, 0, 1), sh = clamp((f - 1.2) * 0.35, 0, 0.45), o = (y * 160 + x) * 4; // edge, then a sheen towards the middle
-      d[o] = (r / f) * a + 255 * sh * a + 8 * (1 - a); d[o + 1] = (g / f) * a + 255 * sh * a + 4 * (1 - a); d[o + 2] = (bl / f) * a + 255 * sh * a + 18 * (1 - a); d[o + 3] = 255;
-    }
-    this.mx.putImageData(this.mimg, 0, 0);
-    const c = this.cx; c.imageSmoothingEnabled = true; c.drawImage(this.mb, 0, 0, VW, VH);
-  }
-
   /** Lava Lamp: warm wax rising and sinking in a glass lamp; the music speeds it up and swells it. */
   _lava(dt) {
     const B = this._blobField(dt, 1, true), d = this.mimg.data, hue = (((this.hue * 0.25) % 360) + 360) % 360;
@@ -656,8 +628,8 @@ export class VizStyle {
     CATS.forEach((cat, i) => pill(`cat:${i}`, x0 + 14, y0 + 58 + i * 58, 190, 50, `${cat.name}  (${cat.keys.length})`, i === M.cat, 'bold 19px Tahoma, Verdana, sans-serif'));
     const shuf = PRESETS.length - 1;
     pill(`pick:${shuf}`, x0 + 14, y0 + 58 + CATS.length * 58 + 8, 190, 50, 'Shuffle all', this.preset === shuf, 'bold 19px Tahoma, Verdana, sans-serif');
-    const list = PRESETS.map((p, i) => [p, i]).filter(([p]) => p.cat === CATS[M.cat].name), cols = 3, gw = (VIEW.w - 240) / cols;
-    list.forEach(([p, i], j) => pill(`pick:${i}`, x0 + 222 + (j % cols) * gw, y0 + 58 + Math.floor(j / cols) * 66, gw - 10, 56, p.name, i === this.preset, 'bold 18px Tahoma, Verdana, sans-serif'));
+    const list = PRESETS.map((p, i) => [p, i]).filter(([p]) => p.cat === CATS[M.cat].name), cols = list.length > 18 ? 4 : 3, gw = (VIEW.w - 240) / cols;
+    list.forEach(([p, i], j) => pill(`pick:${i}`, x0 + 222 + (j % cols) * gw, y0 + 58 + Math.floor(j / cols) * 66, gw - 10, 56, p.name, i === this.preset, cols > 3 ? 'bold 16px Tahoma, Verdana, sans-serif' : 'bold 18px Tahoma, Verdana, sans-serif'));
     c.fillStyle = '#8fb6e6'; c.font = '16px Tahoma, Verdana, sans-serif'; c.textAlign = 'left';
     c.fillText('Point at one and pull a trigger · M opens and closes this menu on a keyboard', x0 + 222, y0 + VIEW.h - 18);
   }
@@ -751,3 +723,4 @@ export class VizStyle {
 addLooks(VizStyle.prototype, VW, VH, NB);
 addLooks3(VizStyle.prototype, VW, VH, NB);
 addHoliday(VizStyle.prototype, VW, VH, NB);
+addLooks4(VizStyle.prototype, VW, VH, NB);

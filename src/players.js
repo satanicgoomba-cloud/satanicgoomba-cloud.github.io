@@ -3,9 +3,9 @@
 // The game only ever reads positionMs(): the beat map is pinned to playback position,
 // never to decoded audio (Spotify audio cannot be read by the page).
 
-import * as sp from './spotify-api.js?v=mxockdu0';
-import { getAccessToken } from './spotify-auth.js?v=mxockdu0';
-import { listenTap } from './shared.js?v=mxockdu0';
+import * as sp from './spotify-api.js?v=mxoe0mbx';
+import { getAccessToken } from './spotify-auth.js?v=mxoe0mbx';
+import { listenTap } from './shared.js?v=mxoe0mbx';
 
 /** Interpolating clock: snaps on big jumps, eases small drift to avoid jitter. */
 class Clock {

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { COLORS, ENERGY } from './shared.js?v=mxockdu0';
-import { VoxelBody } from './voxels.js?v=mxockdu0';
-import { WEAPONS, ORDER, weaponModel, WeaponTable } from './armory.js?v=mxockdu0';
+import { COLORS, ENERGY } from './shared.js?v=mxoe0mbx';
+import { VoxelBody } from './voxels.js?v=mxoe0mbx';
+import { WEAPONS, ORDER, weaponModel, WeaponTable } from './armory.js?v=mxoe0mbx';
 
 // SHOOT style: a pistol in each hand while the track carries you forward. Enemies step out ahead;
 // shoot each one on its beat (points for timing and for aim), dodge the bullets of the ones you

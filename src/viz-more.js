@@ -90,7 +90,8 @@ export function addLooks(P, VW, VH, NB) {
       c.fillStyle = hsl(this.hue + s.h, 60, 70 + tw * 25); c.beginPath(); c.arc(x, y, (1 - s.z) * 2.6 + tw, 0, Math.PI * 2); c.fill();
       if (s.z < 0.5) proj.push([x, y]);
     }
-    c.strokeStyle = hsl(this.hue + 180, 100, 70, 0.15 + this.kick * 0.6); c.lineWidth = 1; c.beginPath(); // constellations
+    const sf = this.S.sf || (this.S.sf = { f: 0 }); if (this.gridBeat) sf.f = 1; sf.f *= Math.exp(-dt * 3.5); // constellations light up on every beat
+    c.strokeStyle = hsl(this.hue + 180, 100, 70, 0.06 + sf.f * 0.6); c.lineWidth = 1 + sf.f; c.beginPath();
     for (let i = 0; i + 1 < proj.length; i += 2) { const [a, b] = proj[i], [d, e] = proj[i + 1]; if (Math.hypot(a - d, b - e) < 90) { c.moveTo(a, b); c.lineTo(d, e); } }
     c.stroke();
     if (this.vocal > 0.2) { // a nebula that brightens while someone sings
@@ -100,19 +101,7 @@ export function addLooks(P, VW, VH, NB) {
   };
 
   /* ---------- spectrum shapes ---------- */
-  /** Ridges: the last couple of seconds of spectrum as stacked hills, back to front. */
-  P._ridges = function () {
-    const c = this.cx, H = this.ridgeHist || (this.ridgeHist = []);
-    if ((this.ridgeT = (this.ridgeT || 0) + 1) % 3 === 0) { H.unshift(Float32Array.from(this.spec)); if (H.length > 26) H.pop(); }
-    c.fillStyle = '#000'; c.fillRect(0, 0, VW, VH);
-    for (let j = H.length - 1; j >= 0; j--) {
-      const y0 = VH * 0.25 + j * (VH * 0.68 / 26), sx = 60 - j * 1.5, w = VW - sx * 2, sp = H[j];
-      c.beginPath(); c.moveTo(sx, y0);
-      for (let i = 0; i < NB; i++) { const m = Math.sin(i / (NB - 1) * Math.PI); c.lineTo(sx + i / (NB - 1) * w, y0 - sp[i] * 70 * m); }
-      c.lineTo(sx + w, y0); c.closePath();
-      c.fillStyle = '#000'; c.fill(); c.strokeStyle = hsl(this.hue + j * 6, 90, 70 - j * 1.6); c.lineWidth = 1.5; c.stroke();
-    }
-  };
+
   /** Waterfall: a scrolling spectrogram. Low notes at the bottom, time runs right to left. */
   P._waterfall = function () {
     this.bx.globalCompositeOperation = 'copy'; this.bx.drawImage(this.cv, 0, 0); this.bx.globalCompositeOperation = 'source-over';
@@ -149,16 +138,18 @@ export function addLooks(P, VW, VH, NB) {
     c.fillStyle = g; c.beginPath(); c.arc(cx, cy, R - 20, 0, Math.PI * 2); c.fill();
   };
   /** Pulse Grid: a field of dots; each column is a band, ripples run out from the middle on the beat. */
-  P._pulsegrid = function () {
+  P._pulsegrid = function (dt) {
     const c = this.cx; c.fillStyle = '#04020c'; c.fillRect(0, 0, VW, VH);
-    if (this.onBeat) (this.ripples || (this.ripples = [])).push(0);
-    this.ripples = (this.ripples || []).map((r) => r + 6 + this.level * 8).filter((r) => r < VW);
+    // one ripple per beat of the song, crossing the screen in about a beat and a half
+    if (this.gridBeat) (this.ripples || (this.ripples = [])).push(0);
+    const rs = dt * VW * 0.45 / Math.max(0.25, this.spb / 1000);
+    this.ripples = (this.ripples || []).map((r) => r + rs).filter((r) => r < VW * 0.7);
     const cols = 32, rows = 18, gx = VW / cols, gy = VH / rows;
     for (let i = 0; i < cols; i++) for (let j = 0; j < rows; j++) {
       const x = (i + 0.5) * gx, y = (j + 0.5) * gy, v = this.spec[Math.floor(Math.abs(i - cols / 2) * 2.6)], dd = Math.hypot(x - VW / 2, (y - VH / 2) * 1.6);
       let rip = 0; for (const r of this.ripples) rip += Math.max(0, 1 - Math.abs(dd - r) / 18);
-      const lit = clamp(v * (1 - Math.abs(j - rows / 2) / (rows / 2) * (1 - v)) + rip * 0.6, 0, 1);
-      c.fillStyle = hsl(this.hue + dd * 0.5, 100, 20 + lit * 60); c.beginPath(); c.arc(x, y, 1.5 + lit * gx * 0.42, 0, Math.PI * 2); c.fill();
+      const lit = clamp(v * 0.4 * (1 - Math.abs(j - rows / 2) / (rows / 2) * (1 - v)) + rip * 0.75, 0, 1);
+      c.fillStyle = hsl(this.hue + dd * 0.3, 75, 14 + lit * 46); c.beginPath(); c.arc(x, y, 1.5 + lit * gx * 0.34, 0, Math.PI * 2); c.fill();
     }
   };
   /** Rain: each band drips streaks when it's loud. */
@@ -203,74 +194,9 @@ export function addLooks(P, VW, VH, NB) {
       }
     }
   };
-  /** Voice Bloom: a flower that opens while someone sings; higher voices give more, thinner petals. */
-  P._voice = function () {
-    const c = this.cx; this._feedback(1.012, 0.006, 0.84);
-    const cx = VW / 2, cy = VH / 2, petals = 5 + Math.round(this.tone * 7), open = 26 + this.mid * 30 + this.vocal * 85 + this.kick * 12; // opens most while someone sings
-    c.save(); c.translate(cx, cy); c.rotate(this.t * 0.2);
-    for (let p = 0; p < petals; p++) {
-      c.rotate(Math.PI * 2 / petals);
-      const g = c.createLinearGradient(0, 0, open, 0); g.addColorStop(0, hsl(this.hue + 30, 100, 75, 0.9)); g.addColorStop(1, hsl(this.hue + 30 + this.tone * 140, 100, 55, 0.25));
-      c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.quadraticCurveTo(open * 0.5, -open * (0.5 - this.tone * 0.25), open, 0); c.quadraticCurveTo(open * 0.5, open * (0.5 - this.tone * 0.25), 0, 0); c.fill();
-    }
-    c.restore();
-    c.fillStyle = hsl(50, 100, 70, 0.9); c.beginPath(); c.arc(cx, cy, 6 + this.bass * 12, 0, Math.PI * 2); c.fill();
-  };
 
   /* ---------- gloopy ---------- */
-  /** Ink: drops of colour bloom and spread in water. */
-  P._ink = function () {
-    this.bx.globalCompositeOperation = 'copy'; this.bx.filter = 'blur(1.5px)'; this.bx.drawImage(this.cv, 0, 0); this.bx.filter = 'none'; this.bx.globalCompositeOperation = 'source-over';
-    const c = this.cx; c.globalAlpha = 0.985; c.drawImage(this.bk, -1, -1.5, VW + 2, VH + 3); c.globalAlpha = 1;
-    const drop = (x, y, r, h) => { const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, hsl(h, 100, 60, 0.9)); g.addColorStop(1, hsl(h, 100, 40, 0)); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); };
-    if (this.onBeat) drop(rnd(60, VW - 60), rnd(40, VH - 40), 20 + this.bass * 40, this.hue + rnd(0, 90));
-    if (this.vocal > 0.25) drop(VW / 2 + Math.sin(this.t) * 120, VH * (0.8 - this.tone * 0.6), 8 + this.vocal * 16, 40 + this.tone * 200);
-  };
-  /** Bubbles: wobbly bubbles rise and pop on the beat. */
-  P._bubbles = function (dt) {
-    const c = this.cx; c.fillStyle = 'rgba(0,10,25,0.5)'; c.fillRect(0, 0, VW, VH);
-    const B = this.bubs || (this.bubs = []);
-    if (Math.random() < 0.15 + this.bass * 0.4) B.push({ x: rnd(20, VW - 20), y: VH + 20, r: 6 + rnd(0, 18) * (0.5 + this.bass), w: rnd(0, 6), h: this.hue + rnd(-30, 60) });
-    for (const b of B) {
-      b.y -= (30 + 60 / b.r * 10) * dt * (1 + this.level); b.x += Math.sin(this.t * 2 + b.w) * 0.6;
-      const wob = (a) => b.r * (1 + 0.08 * Math.sin(a * 3 + this.t * 6 + b.w) + 0.06 * this.mid * Math.sin(a * 5 - this.t * 9));
-      c.beginPath(); for (let i = 0; i <= 32; i++) { const a = i / 32 * Math.PI * 2, r = wob(a); i ? c.lineTo(b.x + Math.cos(a) * r, b.y + Math.sin(a) * r) : c.moveTo(b.x + r, b.y); }
-      c.fillStyle = hsl(b.h, 90, 50, 0.18); c.fill(); c.strokeStyle = hsl(b.h, 100, 75, 0.8); c.lineWidth = 1.5; c.stroke();
-      c.fillStyle = 'rgba(255,255,255,0.6)'; c.beginPath(); c.arc(b.x - b.r * 0.35, b.y - b.r * 0.35, b.r * 0.18, 0, Math.PI * 2); c.fill();
-      if (this.onBeat && b.r > 14 && Math.random() < 0.3) b.pop = true;
-    }
-    this.bubs = B.filter((b) => b.y > -40 && !b.pop).slice(-80);
-  };
 
-  /** Ferrofluid: a strip of black magnetic fluid along a magnet; it spikes up to the music, the middle
-   *  follows the voice. */
-  P._ferro = function () {
-    const c = this.cx, y0 = VH * 0.66, N = 34;
-    const bg = c.createLinearGradient(0, 0, 0, VH);
-    bg.addColorStop(0, hsl(this.hue, 50, 10 + this.kick * 8)); bg.addColorStop(0.66, hsl(this.hue + 30, 60, 22)); bg.addColorStop(1, '#050508');
-    c.fillStyle = bg; c.fillRect(0, 0, VW, VH);
-    // the magnet underneath
-    const mg = c.createLinearGradient(0, y0 + 14, 0, VH); mg.addColorStop(0, '#6b6f80'); mg.addColorStop(0.2, '#2a2c36'); mg.addColorStop(1, '#101118');
-    c.fillStyle = mg; c.fillRect(20, y0 + 14, VW - 40, VH - y0 - 22);
-    const hts = Array.from({ length: N }, (_, j) => {
-      const u = j / (N - 1), mid = Math.exp(-((u - 0.5) ** 2) / 0.02); // middle spikes follow the voice
-      const band = Math.floor(Math.abs(u - 0.5) * 2 * 44) + 2;
-      return (Math.pow(this.spec[band], 0.7) * 0.85 + this.vocal * mid * 0.6) * VH * 0.5 * (0.6 + this.energy * 0.5) + this.kick * 8;
-    });
-    const surf = (x) => {
-      const u = x / VW * (N - 1), j = Math.round(u), d = Math.abs(u - j), prof = Math.pow(Math.max(0, 1 - d * 2.2), 2.3);
-      const edge = Math.min(1, x / 40, (VW - x) / 40);
-      return y0 - (hts[clamp(j, 0, N - 1)] * prof + 6 + Math.sin(x * 0.03 + this.t * 2) * 1.5) * edge;
-    };
-    const path = () => { c.beginPath(); c.moveTo(16, y0 + 16); for (let x = 16; x <= VW - 16; x += 2) c.lineTo(x, surf(x)); c.lineTo(VW - 16, y0 + 16); c.closePath(); };
-    const body = c.createLinearGradient(0, y0 - VH * 0.4, 0, y0 + 16); body.addColorStop(0, '#2a2a33'); body.addColorStop(0.35, '#0c0c11'); body.addColorStop(1, '#000');
-    c.fillStyle = body; path(); c.fill();
-    c.strokeStyle = hsl(this.hue + 180, 100, 65, 0.6); c.lineWidth = 1.4; path(); c.stroke();
-    for (let j = 0; j < N; j++) if (hts[j] > 14) { // shine on each spike's left flank
-      const x = (j / (N - 1)) * VW, y = surf(x);
-      c.fillStyle = 'rgba(255,255,255,0.45)'; c.beginPath(); c.ellipse(x - 2, y + hts[j] * 0.3, 1.2, hts[j] * 0.18, 0.15, 0, Math.PI * 2); c.fill();
-    }
-  };
 }
 
 export const MORE = [
@@ -281,7 +207,6 @@ export const MORE = [
   { key: 'vortex', name: 'Vortex' },
   { key: 'warp', name: 'Warp' },
   { key: 'starfield', name: 'Starfield' },
-  { key: 'ridges', name: 'Ridges' },
   { key: 'waterfall', name: 'Waterfall' },
   { key: 'mirrorbars', name: 'Mirror Bars' },
   { key: 'halo', name: 'Halo' },
@@ -290,7 +215,4 @@ export const MORE = [
   { key: 'fireworks', name: 'Fireworks' },
   { key: 'lissajous', name: 'Lissajous' },
   { key: 'aurora', name: 'Aurora' },
-  { key: 'voice', name: 'Voice Bloom' },
-  { key: 'ink', name: 'Ink' },
-  { key: 'bubbles', name: 'Bubbles' },
 ];

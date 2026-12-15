@@ -1,4 +1,4 @@
-// SPECTRUM holiday looks: string lights, a snowy tree, jack-o'-lanterns, hearts, New Year's Eve and candles.
+// SPECTRUM holiday looks: string lights, a snowy tree, jack-o'-lanterns and hearts.
 // Same contract as viz-more.js; per-look state in this.S.
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -76,35 +76,10 @@ export function addHoliday(P, VW, VH, NB) {
     S.h = S.h.filter((h) => h.y > -40).slice(-120);
     const s = 70 + this.kick * 25 + this.bass * 15; heart(VW / 2, VH / 2 - s * 0.5, s, hsl(350, 100, 50 + this.vocal * 15)); // the big one beats with the kick
   };
-  P._newyear = function (dt) {
-    const c = this.cx, S = st(this, 'ny', () => ({ p: [], g: [] }));
-    c.fillStyle = 'rgba(2,2,14,0.28)'; c.fillRect(0, 0, VW, VH);
-    // skyline
-    c.fillStyle = '#05050c'; for (let i = 0; i < 18; i++) { const w = VW / 18, h = 30 + ((i * 37) % 60) + band(this, i / 17) * 20; c.fillRect(i * w, VH - h, w - 2, h); }
-    if (this.onBeat) { const x = rnd(VW * 0.1, VW * 0.9), y = rnd(30, VH * 0.5), gold = Math.random() < 0.5; for (let i = 0; i < 70; i++) { const a = rnd(0, TAU), sp = rnd(30, 140); S.p.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, l: 1, h: gold ? 45 : rnd(0, 360), gold }); } }
-    c.globalCompositeOperation = 'lighter';
-    for (const p of S.p) { p.vy += 40 * dt; p.vx *= 0.98; p.x += p.vx * dt; p.y += p.vy * dt; p.l -= dt * 0.6; c.fillStyle = hsl(p.h, p.gold ? 90 : 100, p.gold ? 65 : 60, p.l * (p.gold && Math.random() < 0.3 ? 0.3 : 1)); c.fillRect(p.x, p.y, 2, 2); }
-    // champagne bubbles rise with the voice
-    if (Math.random() < 0.2 + this.vocal) S.g.push({ x: rnd(0, VW), y: VH, r: rnd(1, 3) });
-    c.strokeStyle = 'rgba(255,230,150,0.7)'; for (const b of S.g) { b.y -= 50 * dt; b.x += Math.sin(this.t * 3 + b.y * 0.05) * 0.3; c.beginPath(); c.arc(b.x, b.y, b.r, 0, TAU); c.stroke(); }
-    c.globalCompositeOperation = 'source-over';
-    S.p = S.p.filter((p) => p.l > 0).slice(-1400); S.g = S.g.filter((b) => b.y > -5).slice(-150);
-  };
-  P._candles = function () {
-    const c = this.cx; c.fillStyle = '#05040e'; c.fillRect(0, 0, VW, VH);
-    const n = 9, y0 = VH * 0.62;
-    c.fillStyle = '#c9a23a'; c.fillRect(VW * 0.12, y0 + 70, VW * 0.76, 8); c.fillRect(VW / 2 - 6, y0 + 70, 12, 60); c.fillRect(VW / 2 - 50, VH - 16, 100, 10);
-    for (let i = 0; i < n; i++) {
-      const mid = i === 4, x = VW * (0.15 + i * 0.7 / (n - 1)), top = mid ? y0 - 30 : y0, v = band(this, Math.abs(i - 4) / 4), fl = 0.6 + v * 0.8 + (mid ? this.vocal * 0.5 : 0);
-      c.fillStyle = hsl(205 + i * 4, 60, 70); c.fillRect(x - 6, top, 12, y0 + 70 - top);
-      const fh = 16 * fl + Math.sin(this.t * 13 + i) * 2, g = c.createRadialGradient(x, top - fh * 0.5, 0, x, top - fh * 0.5, fh * 2.2);
-      g.addColorStop(0, `rgba(255,200,90,${0.4 * fl})`); g.addColorStop(1, 'rgba(255,160,40,0)'); c.fillStyle = g; c.fillRect(x - fh * 2.2, top - fh * 2.7, fh * 4.4, fh * 4.4);
-      c.fillStyle = '#ffe9a8'; c.beginPath(); c.moveTo(x, top - fh); c.quadraticCurveTo(x + 6, top - fh * 0.35, x, top - 1); c.quadraticCurveTo(x - 6, top - fh * 0.35, x, top - fh); c.fill();
-    }
-  };
+
 }
 
 export const HOLIDAY = [
   { key: 'xmaslights', name: 'String Lights' }, { key: 'xmastree', name: 'Snowy Tree' }, { key: 'pumpkins', name: 'Jack-o\'-Lanterns' },
-  { key: 'hearts', name: 'Hearts' }, { key: 'newyear', name: 'New Year\'s Eve' }, { key: 'candles', name: 'Candlelight' },
+  { key: 'hearts', name: 'Hearts' },
 ];
