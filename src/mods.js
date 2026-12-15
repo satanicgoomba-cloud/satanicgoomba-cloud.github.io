@@ -7,6 +7,7 @@ export const STYLES = {
   still: { label: 'STASIS', desc: 'Time moves when you move: grab weapons from your table, throw them when spent, block bullets' },
   drums: { label: 'SNARE', desc: 'Drums: hit the pads and cymbals as notes reach the line, either trigger is the kick, fills and surge' },
   tap: { label: 'SPOT', desc: 'Aim with the right controller, tap circles on the beat with either trigger, follow sliders, spin spinners' },
+  viz: { label: 'SPECTRUM', desc: 'Visualizer: no notes, just the song on a retro player screen. Triggers flip through the looks' },
 };
 
 // mult: score multiplier while the modifier is on. only: styles it applies to (others ignore it).

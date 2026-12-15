@@ -1,19 +1,19 @@
 import * as THREE from 'three';
-import * as auth from './spotify-auth.js?v=mx71aciv';
-import * as sp from './spotify-api.js?v=mx71aciv';
-import { lookupBpm, prefetchBpm, lookupDiag } from './bpm.js?v=mx71aciv';
+import * as auth from './spotify-auth.js?v=mxo88484';
+import * as sp from './spotify-api.js?v=mxo88484';
+import { lookupBpm, prefetchBpm, lookupDiag } from './bpm.js?v=mxo88484';
 export const BUILD = (/[?&]v=([\w]+)/.exec(import.meta.url) || [, 'dev'])[1];
-import { fetchOsu } from './osu.js?v=mx71aciv';
-import { SdkPlayer, ConnectPlayer, PracticePlayer, PRACTICE_TRACKS, drmCheck } from './players.js?v=mx71aciv';
-import { getTempo, saveTempo, TapTempo } from './beatmap.js?v=mx71aciv';
-import { lookupStructure, analyze, structureSummary } from './structure.js?v=mx71aciv';
-import { Game } from './game.js?v=mx71aciv';
-import { modLabels } from './mods.js?v=mx71aciv';
-import * as leaks from './leaks.js?v=mx71aciv';
-import * as gdrive from './gdrive.js?v=mx71aciv';
-import { Pointers } from './ui3d.js?v=mx71aciv';
-import { Menu } from './menu3d.js?v=mx71aciv';
-import * as prof from './profile.js?v=mx71aciv';
+import { fetchOsu } from './osu.js?v=mxo88484';
+import { SdkPlayer, ConnectPlayer, PracticePlayer, PRACTICE_TRACKS, drmCheck } from './players.js?v=mxo88484';
+import { getTempo, saveTempo, TapTempo } from './beatmap.js?v=mxo88484';
+import { lookupStructure, analyze, structureSummary } from './structure.js?v=mxo88484';
+import { Game } from './game.js?v=mxo88484';
+import { modLabels } from './mods.js?v=mxo88484';
+import * as leaks from './leaks.js?v=mxo88484';
+import * as gdrive from './gdrive.js?v=mxo88484';
+import { Pointers } from './ui3d.js?v=mxo88484';
+import { Menu } from './menu3d.js?v=mxo88484';
+import * as prof from './profile.js?v=mxo88484';
 
 const $ = (id) => document.getElementById(id);
 const settings = (() => { try { return JSON.parse(localStorage.getItem('bb.settings')) || {}; } catch { return {}; } })();
@@ -53,7 +53,7 @@ S.leaks = new leaks.LeakPlayer(); S.leakList = leaks.list(); S.leakQ = ''; S.lea
 const leakView = () => S.leakQ ? leaks.filter(S.leakList, S.leakQ) : leaks.folderView(S.leakList, S.leakDir);
 function bestLine(t) {
   const st = prof.loadStats().tracks[t.id], style = settings.style || 'saber';
-  return st ? `Best ${prof.bestFor(st, style).toLocaleString()} (${{ saber: 'Slice', ride: 'Surf', shoot: 'Shoot', still: 'Stasis', tap: 'Spot', drums: 'Snare' }[style]}) · played ${st.plays}×` : 'Not played yet';
+  return st ? `Best ${prof.bestFor(st, style).toLocaleString()} (${{ saber: 'Slice', ride: 'Surf', shoot: 'Shoot', still: 'Stasis', tap: 'Spot', drums: 'Snare', viz: 'Spectrum' }[style]}) · played ${st.plays}×` : 'Not played yet';
 }
 const inVR = () => renderer.xr.isPresenting;
 
@@ -454,7 +454,7 @@ async function startTrack(track) {
     }
     S.maxPos = 0; S.ending = false; tapper.reset();
     game.loadTrack(track, tempo0, settings.difficulty || 'normal', { style: settings.style || 'saber', mods: settings.mods || {} });
-    hint.textContent = { saber: 'Esc: pause · Move the mouse to slice · T: tap tempo', ride: 'Esc: pause · The mouse moves the hand · T: tap tempo', shoot: 'Esc: pause · Mouse aims, click fires · T: tap tempo', still: 'Esc: pause · Time moves when the mouse moves · click fires', tap: 'Esc: pause · Mouse aims · click or Z/X taps (hold for sliders and spinners)', drums: 'Esc: pause · D F J K: drums · R U I: cymbals · Space: kick' }[game.style];
+    hint.textContent = { saber: 'Esc: pause · Move the mouse to slice · T: tap tempo', ride: 'Esc: pause · The mouse moves the hand · T: tap tempo', shoot: 'Esc: pause · Mouse aims, click fires · T: tap tempo', still: 'Esc: pause · Time moves when the mouse moves · click fires', tap: 'Esc: pause · Mouse aims · click or Z/X taps (hold for sliders and spinners)', drums: 'Esc: pause · D F J K: drums · R U I: cymbals · Space: kick', viz: 'Esc: pause · Click or → next look · ← previous · 1-8 pick · N next song' }[game.style];
     if (game.style === 'tap' && track.osu) {
       const src = game.styles.tap.source;
       game.flash(src ? `osu! map: ${src.name} · by ${src.mapper}` : 'osu! map found, but its tempo doesn\'t match the song: playing a generated map', 5000);
@@ -487,6 +487,10 @@ function finishTrack(ended, skipToNext = false, failed = false) {
   if (S.ending || !game.track) return;
   S.ending = true;
   const r = game.run, track = game.track, style = game.style;
+  if (style === 'viz') { // SPECTRUM: no score and no results screen, just the next song
+    if (skipToNext || (ended && settings.autoplay !== false && S.queue.length > 1)) startNext(); else toSelect();
+    return;
+  }
   const played = (S.player ? S.player.positionMs() : 0) > 30000;
   let isBest = false;
   if (!failed && (ended || played)) isBest = prof.recordRun(track, r, style).isBest;

@@ -1,12 +1,13 @@
 import * as THREE from 'three';
-import { generate, sectionAt, SPEED } from './beatmap.js?v=mx71aciv';
-import { activeMods, modMultiplier } from './mods.js?v=mx71aciv';
-import { RideStyle } from './ride.js?v=mx71aciv';
-import { TapStyle } from './tap.js?v=mx71aciv';
-import { DrumStyle } from './drums.js?v=mx71aciv';
-import { COLORS, SPAWN_DIST, ENERGY } from './shared.js?v=mx71aciv';
-import { ShootStyle } from './shoot.js?v=mx71aciv';
-import { SaberFx } from './saberfx.js?v=mx71aciv';
+import { generate, sectionAt, SPEED } from './beatmap.js?v=mxo88484';
+import { activeMods, modMultiplier } from './mods.js?v=mxo88484';
+import { RideStyle } from './ride.js?v=mxo88484';
+import { TapStyle } from './tap.js?v=mxo88484';
+import { DrumStyle } from './drums.js?v=mxo88484';
+import { VizStyle } from './viz.js?v=mxo88484';
+import { COLORS, SPAWN_DIST, ENERGY } from './shared.js?v=mxo88484';
+import { ShootStyle } from './shoot.js?v=mxo88484';
+import { SaberFx } from './saberfx.js?v=mxo88484';
 
 // Layout (metres). You stand at z = 0 facing -z; cubes ride the track toward you.
 const BEAT_Z = -0.9;         // where a cube is on its beat (the ideal place to slice it)
@@ -159,7 +160,7 @@ export class Game {
     this._buildPools();
     this._buildHud();
     const shoot = new ShootStyle(this);
-    this.styles = { ride: new RideStyle(this), shoot, still: shoot, tap: new TapStyle(this), drums: new DrumStyle(this) }; // STILL is SHOOT where time moves when you move
+    this.styles = { ride: new RideStyle(this), shoot, still: shoot, tap: new TapStyle(this), drums: new DrumStyle(this), viz: new VizStyle(this) }; // STILL is SHOOT where time moves when you move
     this.tscale = 1; // STILL: how fast time runs (1 = normal); everything else is 1
     this.saberFx = new SaberFx(this); // cosmetic only: blade clashes and wall scrapes
     this.calibrateHeight();
@@ -639,7 +640,7 @@ export class Game {
     return Math.max(0, Math.min(1, (d - 2.5) / 2.5));
   }
   _updateEnergyBar(dt) {
-    const show = this.mode === 'play' && !!this.track;
+    const show = this.mode === 'play' && !!this.track && this.style !== 'viz'; // SPECTRUM: nothing to lose
     this.energyBar.visible = show;
     if (!show) return;
     const e = this.run.energy;
@@ -1059,7 +1060,7 @@ export class Game {
       this.scene.fog.color.lerp(STILL_FOG, still * 0.8);
     }
     this.scene.background.copy(this.scene.fog.color);
-    this.hud.visible = this.mode === 'play';
+    this.hud.visible = this.mode === 'play' && this.style !== 'viz'; // SPECTRUM shows the song on its own player
   }
 
   _drawHud(pos) {
@@ -1084,7 +1085,7 @@ export class Game {
     const acc = this.run.hits + this.run.misses ? Math.round((100 * this.run.hits) / (this.run.hits + this.run.misses)) : 100;
     g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = f(700, 20);
     const extra = this.guns ? `${this.run.bullets ? ` · shot ${this.run.bullets}×` : ''}${this.run.whips ? ` · whips ${this.run.whips}` : ''}` : `${this.run.mines ? ` · mines hit ${this.run.mines}` : ''}`;
-    g.fillText(`${acc}% · ${{ saber: 'SLICE', ride: 'SURF', shoot: 'SHOOT', still: 'STASIS', tap: 'SPOT', drums: 'SNARE' }[this.style]} ${this.difficulty.toUpperCase()}${this.modMult !== 1 ? ` ×${this.modMult}` : ''}${extra}${this.run.walls ? ` · walls ${this.run.walls}` : ''}`, W / 2, my + 5);
+    g.fillText(`${acc}% · ${{ saber: 'SLICE', ride: 'SURF', shoot: 'SHOOT', still: 'STASIS', tap: 'SPOT', drums: 'SNARE', viz: 'SPECTRUM' }[this.style]} ${this.difficulty.toUpperCase()}${this.modMult !== 1 ? ` ×${this.modMult}` : ''}${extra}${this.run.walls ? ` · walls ${this.run.walls}` : ''}`, W / 2, my + 5);
     g.textAlign = 'left'; g.fillStyle = '#fff'; g.font = f(700, 26);
     const name = this.track ? `${this.track.name} · ${this.track.artist}` : '';
     g.fillText(name.length > 58 ? name.slice(0, 57) + '…' : name, 32, 180);

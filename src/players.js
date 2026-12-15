@@ -3,8 +3,8 @@
 // The game only ever reads positionMs(): the beat map is pinned to playback position,
 // never to decoded audio (Spotify audio cannot be read by the page).
 
-import * as sp from './spotify-api.js?v=mx71aciv';
-import { getAccessToken } from './spotify-auth.js?v=mx71aciv';
+import * as sp from './spotify-api.js?v=mxo88484';
+import { getAccessToken } from './spotify-auth.js?v=mxo88484';
 
 /** Interpolating clock: snaps on big jumps, eases small drift to avoid jitter. */
 class Clock {
@@ -267,6 +267,7 @@ export class PracticePlayer {
     this.out = this.ctx.createGain(); this.out.gain.value = 0.55;
     this.lp = this.ctx.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 20000; // muffles the music when time slows
     this.out.connect(this.lp).connect(this.ctx.destination);
+    this.an = this.ctx.createAnalyser(); this.an.fftSize = 1024; this.an.smoothingTimeConstant = 0.55; this.lp.connect(this.an); // for SPECTRUM
     this.rate = 1; this.ancCtx = 0; this.ancSong = 0;
   }
   activate() { if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume(); }
