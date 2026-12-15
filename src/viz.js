@@ -1,11 +1,11 @@
 import * as THREE from 'three';
-import { sectionAt } from './beatmap.js?v=mxo88484';
+import { sectionAt } from './beatmap.js?v=mxo8cjoh';
 
 // SPECTRUM style: no notes, just the song on a big early-2000s media player screen with a set of
 // visualizations. Your own songs (leaks, practice beats) are read straight from the audio (spectrum and
 // waveform). Spotify won't share its audio, so there the picture is driven by the song's beat, its
 // sections (calm / verse / chorus) and the generated note map, which follow the music closely.
-// Right trigger / click / → : next visualization. Left trigger / ← : previous. 1-8 pick one.
+// Right trigger / click / → : next visualization. Left trigger / ← : previous. 1-9 pick one.
 
 const VW = 512, VH = 288;            // visualization resolution (soft and blocky when stretched, like the old ones)
 const CW = 1024, CH = 704;           // player window texture
@@ -21,6 +21,10 @@ export const PRESETS = [
   { key: 'plasma', name: 'Plasma' },
   { key: 'spikes', name: 'Spikes' },
   { key: 'rings', name: 'Colour Rings' },
+  { key: 'melt', name: 'Melt' },
+  { key: 'goo', name: 'Goo' },
+  { key: 'lava', name: 'Lava Lamp' },
+  { key: 'ferro', name: 'Ferrofluid' },
   { key: 'auto', name: 'Shuffle' },
 ];
 
@@ -39,6 +43,8 @@ export class VizStyle {
     this.cv = mk(VW, VH); this.cx = this.cv.getContext('2d');
     this.bk = mk(VW, VH); this.bx = this.bk.getContext('2d');
     this.pl = mk(128, 72); this.px = this.pl.getContext('2d'); this.pimg = this.px.createImageData(128, 72);
+    this.mb = mk(160, 90); this.mx = this.mb.getContext('2d'); this.mimg = this.mx.createImageData(160, 90); // metaballs (goo, lava)
+    this.blobs = Array.from({ length: 7 }, (_, i) => ({ x: 30 + i * 18, y: 45, vx: (i % 2 ? 1 : -1) * (6 + i * 1.3), vy: (i % 3 - 1) * 7 + 3, r: 9 + (i % 3) * 3, p: i * 1.7 }));
     this.win = mk(CW, CH); this.wx = this.win.getContext('2d');
     this.cx.fillStyle = '#000'; this.cx.fillRect(0, 0, VW, VH);
     // 3D: the window, and the picture just in front of it
@@ -71,7 +77,7 @@ export class VizStyle {
       if (!this.live() || e.repeat || e.target.tagName === 'INPUT') return;
       if (e.key === 'ArrowRight') this.step(1);
       else if (e.key === 'ArrowLeft') this.step(-1);
-      else if (/^[1-8]$/.test(e.key)) this.pick(+e.key - 1);
+      else if (/^[1-9]$/.test(e.key)) this.pick(+e.key - 1);
     });
   }
 
@@ -106,7 +112,7 @@ export class VizStyle {
     this.root.visible = g.mode === 'play';
     if (!this.root.visible) return;
     if (g.r.xr.isPresenting) this.root.position.set(0, g.headY + 0.08, -3.1);
-    else this.root.position.set(0, g.headY - 0.05, -1.8); // screen: closer, so it fills the view
+    else this.root.position.set(0, g.headY - 0.1, -2.2); // screen: closer, so it fills the view
     if (!live) { this._window(pos, true); return; }
     this.t += dt;
     this._listen(dt, pos);
@@ -282,6 +288,119 @@ export class VizStyle {
       const gr = c.createRadialGradient(x, VH / 2, 0, x, VH / 2, r);
       gr.addColorStop(0, hsl(this.hue + k * 120, 100, 75, 0.9)); gr.addColorStop(1, hsl(this.hue + k * 120, 100, 40, 0));
       c.fillStyle = gr; c.fillRect(x - r, VH / 2 - r, r * 2, r * 2);
+    }
+  }
+
+  /** Melt: the picture slowly drips down in uneven columns while new colour is poured in along the top. */
+  _melt() {
+    this.bx.globalCompositeOperation = 'copy'; this.bx.filter = 'blur(1px)'; this.bx.drawImage(this.cv, 0, 0); this.bx.filter = 'none'; this.bx.globalCompositeOperation = 'source-over'; // a little blur so drips run together
+    const c = this.cx, w = 4;
+    c.fillStyle = 'rgba(0,0,0,0.06)'; c.fillRect(0, 0, VW, VH);
+    for (let x = 0; x < VW; x += w) {
+      const n = vnoise(x * 0.035 + this.t * 0.25), off = Math.max(1, Math.round((n * n * 5 + 0.5) * (0.6 + this.level * 1.6)));
+      c.globalAlpha = 0.985; c.drawImage(this.bk, x, 0, w, VH - off, x, off, w, VH - off);
+    }
+    c.globalAlpha = 1;
+    for (let i = 0; i < 32; i++) { // the source: blobs of colour along the top, one per band
+      const v = this.spec[i * 2], x = (i + 0.5) / 32 * VW + Math.sin(this.t * 0.7 + i * 1.3) * 9, r = 4 + v * 14;
+      c.fillStyle = hsl(this.hue + i * 9, 100, 45 + v * 30); c.beginPath(); c.arc(x, 6 + v * 8, r, 0, Math.PI * 2); c.fill();
+    }
+    if (this.onBeat) { // a beat drops a wobbly band of colour mid-screen that melts too
+      c.strokeStyle = hsl(this.hue + 180, 100, 65); c.lineWidth = 3 + this.energy * 4; c.beginPath();
+      for (let i = 0; i < 256; i++) { const x = i / 255 * VW, y = VH * 0.35 + this.wave[i] * 30; i ? c.lineTo(x, y) : c.moveTo(x, y); }
+      c.stroke();
+    }
+  }
+
+  /** Metaballs: moves the blobs and returns a field sampler (bigger = more inside). */
+  _blobField(dt, speed, lava) {
+    const B = this.blobs, k = (1 + this.level * 2.2 + this.kick) * speed;
+    B.forEach((b, i) => {
+      if (lava) { // rise when hot (bottom), sink when cool (top)
+        b.y = 45 - Math.sin(this.t * (0.13 + i * 0.021) * (1 + this.level * 1.5) + b.p) * 33;
+        b.x = 80 + Math.sin(this.t * 0.17 + b.p * 2) * (9 + (b.y / 90) * 6);
+      } else {
+        b.x += b.vx * dt * k; b.y += b.vy * dt * k;
+        if (b.x < 12 || b.x > 148) { b.vx *= -1; b.x = clamp(b.x, 12, 148); }
+        if (b.y < 10 || b.y > 80) { b.vy *= -1; b.y = clamp(b.y, 10, 80); }
+      }
+      b.rr = b.r * (lava ? 0.9 : 1) * (0.85 + this.spec[4 + i * 8] * 0.55 + this.kick * 0.2);
+    });
+    return B;
+  }
+
+  /** Goo: glossy blobs that merge and pull apart, swelling with their part of the spectrum. */
+  _goo(dt) {
+    const B = this._blobField(dt, 1, false), d = this.mimg.data, h0 = this.hue;
+    const cols = B.map((b, i) => { const c = new THREE.Color().setHSL((((h0 + i * 50) % 360) + 360) % 360 / 360, 0.9, 0.5); return [c.r * 255, c.g * 255, c.b * 255]; });
+    for (let y = 0; y < 90; y++) for (let x = 0; x < 160; x++) {
+      let f = 0, r = 0, g = 0, bl = 0;
+      for (let i = 0; i < B.length; i++) { const b = B[i], dx = x - b.x, dy = y - b.y, w = (b.rr * b.rr) / (dx * dx + dy * dy + 1); f += w; r += cols[i][0] * w; g += cols[i][1] * w; bl += cols[i][2] * w; }
+      const a = clamp((f - 0.85) / 0.35, 0, 1), sh = clamp((f - 1.2) * 0.35, 0, 0.45), o = (y * 160 + x) * 4; // edge, then a sheen towards the middle
+      d[o] = (r / f) * a + 255 * sh * a + 8 * (1 - a); d[o + 1] = (g / f) * a + 255 * sh * a + 4 * (1 - a); d[o + 2] = (bl / f) * a + 255 * sh * a + 18 * (1 - a); d[o + 3] = 255;
+    }
+    this.mx.putImageData(this.mimg, 0, 0);
+    const c = this.cx; c.imageSmoothingEnabled = true; c.drawImage(this.mb, 0, 0, VW, VH);
+  }
+
+  /** Lava Lamp: warm wax rising and sinking in a glass lamp; the music speeds it up and swells it. */
+  _lava(dt) {
+    const B = this._blobField(dt, 1, true), d = this.mimg.data, hue = (((this.hue * 0.25) % 360) + 360) % 360;
+    const wax = new THREE.Color().setHSL(((10 + hue * 0.2) % 360) / 360, 1, 0.55), liq = new THREE.Color().setHSL(((270 + hue * 0.3) % 360) / 360, 0.7, 0.18);
+    for (let y = 0; y < 90; y++) {
+      const hw = 15 + (y / 90) * 13; // glass: narrow at the top, wide at the bottom
+      for (let x = 0; x < 160; x++) {
+        const o = (y * 160 + x) * 4, ex = Math.abs(x - 80) - hw;
+        if (y < 7 || y > 82 || ex > 0) { d[o] = 6; d[o + 1] = 4; d[o + 2] = 12; d[o + 3] = 255; continue; }
+        let f = 0; for (const b of B) { const dx = x - b.x, dy = (y - b.y) * 1.25; f += (b.rr * b.rr) / (dx * dx + dy * dy + 1); }
+        f += Math.max(0, (y - 74) / 8) * 1.2; // a pool of wax on the bottom
+        const a = clamp((f - 0.9) / 0.3, 0, 1), heat = 0.5 + (y / 90) * 0.7 + this.kick * 0.3, edge = clamp(1 + ex / 3, 0, 1) * 0.35; // brighter near the bulb, glassy edge
+        d[o] = (wax.r * 255 * heat) * a + (liq.r * 255 * heat + 60 * edge) * (1 - a);
+        d[o + 1] = (wax.g * 255 * heat + 40 * a * clamp(f - 1.4, 0, 1)) * a + (liq.g * 255 * heat + 60 * edge) * (1 - a);
+        d[o + 2] = (wax.b * 255 * heat) * a + (liq.b * 255 * heat + 80 * edge) * (1 - a); d[o + 3] = 255;
+      }
+    }
+    this.mx.putImageData(this.mimg, 0, 0);
+    const c = this.cx, s = VW / 160; c.imageSmoothingEnabled = true; c.drawImage(this.mb, 0, 0, VW, VH);
+    // metal cap and base
+    const metal = (y0, y1, w0, w1) => {
+      const gr = c.createLinearGradient(80 * s - w1 * s, 0, 80 * s + w1 * s, 0);
+      gr.addColorStop(0, '#3a3a48'); gr.addColorStop(0.35, '#d9d9e6'); gr.addColorStop(0.6, '#8a8a9c'); gr.addColorStop(1, '#2a2a36');
+      c.fillStyle = gr; c.beginPath(); c.moveTo((80 - w0) * s, y0 * s); c.lineTo((80 + w0) * s, y0 * s); c.lineTo((80 + w1) * s, y1 * s); c.lineTo((80 - w1) * s, y1 * s); c.closePath(); c.fill();
+    };
+    metal(0, 7.5, 9, 15.5); metal(82, 90, 28, 22);
+    c.fillStyle = `rgba(255,140,60,${0.08 + this.kick * 0.15})`; c.fillRect(0, 0, VW, VH); // warm room glow on the beat
+  }
+
+  /** Ferrofluid: a glossy black puddle that spikes up to the music, like iron fluid over a magnet. */
+  _ferro() {
+    const c = this.cx, cx = VW / 2, cy = VH / 2 + 6;
+    const bg = c.createRadialGradient(cx, cy, 20, cx, cy, VW * 0.6);
+    bg.addColorStop(0, hsl(this.hue, 60, 22 + this.kick * 12)); bg.addColorStop(1, '#050508');
+    c.fillStyle = bg; c.fillRect(0, 0, VW, VH);
+    const N = 28, R = 34 + this.bass * 18 + this.kick * 8, rot = this.t * 0.15, pts = 360;
+    const hts = Array.from({ length: N }, (_, j) => { const band = Math.floor((j < N / 2 ? j : N - 1 - j) / (N / 2) * 40) + 2; return this.spec[band] * VH * 0.34 * (0.45 + this.energy * 0.6) + this.kick * 6; });
+    const path = () => {
+      c.beginPath();
+      for (let i = 0; i <= pts; i++) {
+        const a = i / pts * Math.PI * 2, u = ((a - rot) / (Math.PI * 2)) * N, j = Math.round(u), dd = Math.abs(u - j);
+        const prof = Math.pow(Math.max(0, 1 - dd * 2.1), 2.4), r = R + hts[((j % N) + N) % N] * prof + Math.sin(a * 3 + this.t) * 2;
+        const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r * 0.82;
+        i ? c.lineTo(x, y) : c.moveTo(x, y);
+      }
+      c.closePath();
+    };
+    // soft shadow, the black body, a coloured rim and a glossy highlight
+    c.save(); c.translate(0, 8); c.fillStyle = 'rgba(0,0,0,0.5)'; path(); c.fill(); c.restore();
+    const body = c.createRadialGradient(cx - R * 0.35, cy - R * 0.45, 2, cx, cy, R * 1.6);
+    body.addColorStop(0, '#5a5a66'); body.addColorStop(0.18, '#15151c'); body.addColorStop(1, '#000');
+    c.fillStyle = body; path(); c.fill();
+    c.strokeStyle = hsl(this.hue + 180, 100, 65, 0.55); c.lineWidth = 1.5; path(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.35)'; c.beginPath(); c.ellipse(cx - R * 0.35, cy - R * 0.4, R * 0.28, R * 0.12, -0.5, 0, Math.PI * 2); c.fill();
+    for (let j = 0; j < 4; j++) { // little satellite droplets
+      const a = this.t * 0.4 + j * 1.6, d = R + 40 + Math.sin(this.t + j) * 10, r = 3 + this.spec[10 + j * 10] * 5;
+      c.fillStyle = '#08080c'; c.beginPath(); c.arc(cx + Math.cos(a) * d, cy + Math.sin(a) * d * 0.82, r, 0, Math.PI * 2); c.fill();
+      c.fillStyle = 'rgba(255,255,255,0.4)'; c.beginPath(); c.arc(cx + Math.cos(a) * d - r * 0.3, cy + Math.sin(a) * d * 0.82 - r * 0.35, r * 0.3, 0, Math.PI * 2); c.fill();
     }
   }
 

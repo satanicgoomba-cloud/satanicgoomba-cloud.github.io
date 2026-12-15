@@ -1,5 +1,5 @@
-import { Panel, placeOnArc, rr, fitText, FONT, C } from './ui3d.js?v=mxo88484';
-import { STYLES, MODS, MOD_ORDER, modMultiplier, toggleMod } from './mods.js?v=mxo88484';
+import { Panel, placeOnArc, rr, fitText, FONT, C } from './ui3d.js?v=mxo8cjoh';
+import { STYLES, MODS, MOD_ORDER, modMultiplier, toggleMod } from './mods.js?v=mxo8cjoh';
 
 // In-world menus: song select (song wall | fight card | corner), pause, results.
 // Everything here is drawn on canvases; the app supplies data + callbacks via `api`.
@@ -353,7 +353,7 @@ export class Menu {
     }[st];
     const help = this.api.inVR()
       ? ['Trigger or pinch: select · Stick: scroll', ...how, 'Pause: B/Y, Meta button, or tap left wrist · A/X: tap the beat']
-      : ['Click: select · Wheel: scroll', st === 'shoot' || st === 'still' ? `In game: mouse aims, click fires${st === 'still' ? '; moving the mouse moves time' : ''}` : st === 'viz' ? 'In game: click or → next look, ← previous, 1-8 pick' : st === 'drums' ? 'In game: D F J K drums, R U I cymbals, Space kick' : st === 'tap' ? 'In game: mouse aims, click or Z/X taps (hold for sliders)' : st === 'ride' ? 'In game: the mouse moves the hand' : 'In game: move the mouse to swing the saber', 'T tap tempo · [ ] nudge the beat', 'Esc pause · N next song', 'Add ?bot=1 to the address to watch a bot play'];
+      : ['Click: select · Wheel: scroll', st === 'shoot' || st === 'still' ? `In game: mouse aims, click fires${st === 'still' ? '; moving the mouse moves time' : ''}` : st === 'viz' ? 'In game: click or → next look, ← previous, 1-9 pick' : st === 'drums' ? 'In game: D F J K drums, R U I cymbals, Space kick' : st === 'tap' ? 'In game: mouse aims, click or Z/X taps (hold for sliders)' : st === 'ride' ? 'In game: the mouse moves the hand' : 'In game: move the mouse to swing the saber', 'T tap tempo · [ ] nudge the beat', 'Esc pause · N next song', 'Add ?bot=1 to the address to watch a bot play'];
     const diag = this.api.headsetAudio && this.api.headsetAudio();
     (diag ? [fitText(g, `Headset audio: ${diag}`, W - 50), ...help.slice(0, 4)] : help).forEach((l, i) => g.fillText(l, 30, 680 + i * 24));
     g.textAlign = 'right'; g.fillStyle = 'rgba(244,240,255,0.35)'; g.font = FONT(500, 15); g.fillText(`build ${this.api.build()}`, W - 24, 26);

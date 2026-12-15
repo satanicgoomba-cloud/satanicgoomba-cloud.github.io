@@ -1,5 +1,5 @@
-import { getJson, matches, timeout, abDocs } from './bpm.js?v=mxo88484';
-import { fetchBeatSaver } from './beatsaver.js?v=mxo88484';
+import { getJson, matches, timeout, abDocs } from './bpm.js?v=mxo8cjoh';
+import { fetchBeatSaver } from './beatsaver.js?v=mxo8cjoh';
 // Song structure without touching Spotify's audio. Three public sources, combined into one energy
 // curve (how intense each moment is) plus, where possible, the real beat positions:
 //
